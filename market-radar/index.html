@@ -140,6 +140,12 @@
   .note { color:var(--tx2); font-size:12px; padding:12px 14px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-sm); margin-bottom:12px; line-height:1.75 }
   .empty { text-align:center; color:var(--tx2); font-size:13px; padding:50px 20px; line-height:1.9; background:var(--card); border:1px dashed var(--line); border-radius:var(--radius-md) }
   .loading { color:var(--tx2); font-size:13px; padding:24px; text-align:center }
+  .err { color:#f87171 !important; font-size:13px; padding:24px; text-align:center; line-height:1.6 }
+  .err.clickable:hover { filter:brightness(1.3); text-decoration:underline }
+  .toast.clickable { cursor:pointer }
+  #toast { opacity:0; pointer-events:none; transition:opacity .25s ease }
+  #toast.show { opacity:1; pointer-events:auto }
+  #toast.clickable { cursor:pointer }
 
   .news-chips, #map-modes { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:12px; scrollbar-width:thin }
   .chip { flex-shrink:0; background:transparent; color:var(--tx2); font-size:12px; padding:7px 14px; border:1px solid var(--line); border-radius:999px; cursor:pointer; font-weight:500; transition:all .12s; font-family:inherit; white-space:nowrap }
@@ -1079,8 +1085,20 @@
     function fmtPct(v) { if (v == null || v === '' || isNaN(v)) return '--'; var n = Number(v); return (n > 0 ? '+' : '') + n.toFixed(2) + '%' }
     function pctCls(v) { var n = Number(v); return n > 0 ? 'up' : n < 0 ? 'dn' : 'flat' }
     function ts2date(ts) { var d = new Date(Number(ts)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
-    var toastTimer = null;
-    function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show') }, 2200) }
+    var toastTimer = null, _toastDismissed = {};
+    function toast(msg, key, durationMs) {
+      /* 登录页期间不弹任何 toast */
+      if (document.getElementById('_auth_mask')) return;
+      key = key || msg.slice(0, 30);
+      /* 用户已手动关闭过这个 key → 永久静默 */
+      if (_toastDismissed[key]) return;
+      var t = $('toast');
+      if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+      t.textContent = '✕ ' + msg; t.classList.add('show', 'clickable'); t.style.cursor = 'pointer';
+      t.onclick = function () { _toastDismissed[key] = true; t.classList.remove('show'); clearTimeout(toastTimer); };
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.remove('show'); t.classList.remove('clickable'); t.onclick = null }, durationMs || 2200);
+    }
     var store = { m: {}, get: function (k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch (e) { return (k in this.m) ? this.m[k] : d } }, set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) { this.m[k] = v } } };
 
     var jsonpSeq = 0;
@@ -1138,33 +1156,46 @@
         s.src = url; document.head.appendChild(s);
       });
     }
-    /* ========== 错误节流：5分钟内相同错误只显示一次，显示5秒后自动fade ========== */
-    var _errThrottle = {}, _errHideTimers = {};
+    /* ========== 错误节流：点击关闭 + 不同类型独立 key + 5秒自动fade
+       key 语义：传 'box' 就只在 box 本身（资金流那块）节流；传唯一 key 就是"同一类型错误只报一次"
+       用户点击关闭后，该 key 永久静默（直到新类型错误） */
+    var _errThrottle = {}, _errHideTimers = {}, _errUserClosed = {};
     function throttleErr(box, msg, key) {
       if (!box) return;
       key = key || msg;
+      /* 用户已手动关闭过这个类型 → 永久静默 */
+      if (_errUserClosed[key]) return;
       var now = Date.now();
-      if (_errThrottle[key] && now - _errThrottle[key] < 300000) {
-        /* 5分钟内已报过，静默不显示 */
-        if (!box.classList.contains('err')) { box.className = 'err'; box.textContent = msg + '（5分钟内不重复报）'; box.style.opacity = '1'; }
-        return;
-      }
+      /* 节流：3分钟内同 key 不重复报（box 当前已经是 err 状态就不重复写） */
+      if (_errThrottle[key] && now - _errThrottle[key] < 180000 && box.classList.contains('err')) return;
       _errThrottle[key] = now;
       box.style.opacity = '1';
-      box.className = 'err';
-      box.textContent = msg;
-      /* 5秒后自动 fade 隐藏 */
+      box.className = 'err clickable';
+      box.textContent = '✕  ' + msg;
+      box.style.cursor = 'pointer';
+      box.title = '点击关闭此类错误';
+      /* 5秒自动 fade */
       if (_errHideTimers[key]) clearTimeout(_errHideTimers[key]);
-      _errHideTimers[key] = setTimeout(function () {
-        box.style.transition = 'opacity .4s ease';
-        box.style.opacity = '0';
-        setTimeout(function () {
-          box.style.transition = '';
-          box.className = 'loading';
-          box.textContent = '加载中…';
-          box.style.opacity = '';
-        }, 400);
-      }, 5000);
+      _errHideTimers[key] = setTimeout(function () { _fadeErr(box, key) }, 5000);
+      /* 点击关闭：这类错误以后都静默 */
+      box.onclick = function () {
+        _errUserClosed[key] = true;
+        if (_errHideTimers[key]) clearTimeout(_errHideTimers[key]);
+        _fadeErr(box, key);
+        box.onclick = null;
+      };
+    }
+    function _fadeErr(box, key) {
+      box.style.transition = 'opacity .4s ease';
+      box.style.opacity = '0';
+      setTimeout(function () {
+        box.style.transition = '';
+        box.style.cursor = '';
+        box.title = '';
+        box.style.opacity = '';
+        box.className = 'loading';
+        box.textContent = '加载中…';
+      }, 400);
     }
 
     async function fetchJSON(url, timeoutMs) {
@@ -2230,7 +2261,7 @@
         if (r.status === 'fulfilled' && r.value) { v = r.value.main; lastT = r.value.t || lastT; ok++ }
         html += '<div class="alert-item"><span>' + esc(e.n) + ' <span class="row-sub">' + esc(e.code.slice(2)) + '</span></span><span>' + (v == null ? '--' : flowSpan(v)) + '</span></div>';
       });
-      if (!ok) { throttleErr($('box'), '资金流接口暂不可达（该接口对网络环境敏感），稍后自动重试；可点右上角🔧自检', 'box'); return }
+      if (!ok) { throttleErr($('box'), '资金流接口暂不可达（网络或接口敏感），稍后自动重试', 'flow'); return }
       html += '<div class="row-sub" style="margin-top:8px;line-height:1.6">更新 ' + esc(lastT || '--') + ' · 每60秒刷新 · 口径：按单笔成交金额分类估算的主力净流入（≠真实申赎）；ETF 真实份额变化为 T+1 披露，可在集思录/东财ETF页查看。</div>';
       box.className = ''; box.innerHTML = html;
     }
@@ -2362,7 +2393,7 @@
         if (!gc && !etfs.length) throw new Error('empty');
         renderGlobalGold(box, gc, si, etfs);
       }).catch(function () {
-        if (!box.innerHTML || /loading|加载/.test(box.innerHTML)) throttleErr($('box'), '国际行情暂不可达（网络或接口限制），稍后自动重试', 'box');
+        if (!box.innerHTML || /loading|加载/.test(box.innerHTML)) throttleErr($('box'), '国际行情暂不可达（网络或接口限制），稍后自动重试', 'metal_global');
       });
     }
     function renderGlobalGold(box, gc, si, etfs) {
@@ -2597,7 +2628,7 @@
           + '<div class="row-sub">PAXG 现货近5分钟主动买占比 ' + (bp == null ? '--' : bp + '%') + ' · 主力净 ' + flowSpan(m.main60) + '</div>'
           + '<div class="row-sub" style="margin-top:2px;line-height:1.6">资金费率为正=杠杆多头拥挤（付资金费）；白银无可达合约实时源，实时看 161226 秒级资金流。更新 ' + hh + ' · 每60秒 · 仅供参考。</div>';
       } catch (e) {
-        if (/加载|loading/.test(box.className + box.innerHTML)) throttleErr($('box'), '合约多空暂不可达', 'box');
+        if (/加载|loading/.test(box.className + box.innerHTML)) throttleErr($('box'), '合约多空暂不可达', 'metal_perp');
       }
     }
     /* ===== 金银页顶部：实时多空建议（518880 / PAXG / 美股黄金ETF） ===== */
@@ -4608,7 +4639,7 @@
         renderNews();
       } catch (e) {
         var box = $('news-list');
-        if (box && /加载|loading/.test(box.className + box.innerHTML)) throttleErr($('box'), '国际快讯暂不可达，稍后自动重试', 'box');
+        if (box && /加载|loading/.test(box.className + box.innerHTML)) throttleErr($('box'), '国际快讯暂不可达，稍后自动重试', 'news_global');
       } finally { newsState.busy = false }
     }
     function newsMatch(x, f) {
@@ -4791,7 +4822,7 @@
           + fmtEconRow('第二产业', d.gdp[0], d.gdp[1], 'SECOND_SAME', 'SECOND_SAME', '%')
           + fmtEconRow('第三产业', d.gdp[0], d.gdp[1], 'THIRD_SAME', 'THIRD_SAME', '%') + '</div>';
       }
-      if (!html) { throttleErr($('box'), '暂无经济数据', 'box'); return }
+      if (!html) { throttleErr($('box'), '暂无经济数据', 'macro_econ_nodata'); return }
       html += '<div class="row-sub" style="margin-top:8px">数据源：东方财富数据中心 · 每 30 分钟刷新（官方每月/季度更新一次）</div>';
       box.className = ''; box.innerHTML = html;
     }
@@ -4914,7 +4945,7 @@
         if (ts) ts.textContent = '更新 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
       } catch (e) {
         renderLinkWatch();
-        var box = $('link-board'); if (box) throttleErr($('box'), '板块行情暂不可达，稍后自动重试', 'box');
+        var box = $('link-board'); if (box) throttleErr($('box'), '板块行情暂不可达，稍后自动重试', 'sect_link');
       } finally { linkState.busy = false }
     }
     /* ================= 复盘回测闭环（Dexie/IndexedDB 本地库，失败回退 localStorage） ================= */
@@ -5161,7 +5192,7 @@
         $('map-ts').textContent = '更新 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
       } catch (e) {
         var box = $('map-tree');
-        if (box && /加载|暂无/.test(box.innerHTML)) throttleErr($('box'), '板块行情暂不可达，2秒后自动重试', 'box');
+        if (box && /加载|暂无/.test(box.innerHTML)) throttleErr($('box'), '板块行情暂不可达，2秒后自动重试', 'sect_board');
       } finally { mapState.busy = false }
     }
     async function showBoardDetail(bk) {
@@ -5186,7 +5217,7 @@
             return '<div class="row" data-code="' + esc(s.f12) + '" data-name="' + esc(s.f14) + '" style="display:flex;gap:8px;padding:6px 2px;border-bottom:1px solid rgba(128,128,128,.12);font-size:13px"><span style="flex:1">' + esc(s.f14) + ' <span style="color:var(--tx2);font-size:11px">' + esc(s.f12) + '</span></span><span style="width:60px;text-align:right">' + fmtN(s.f2) + '</span><span class="' + pctCls(s.f3) + '" style="width:58px;text-align:right">' + fmtPct(s.f3) + '</span></div>';
           }).join('');
       } catch (e) {
-        throttleErr($('box'), '成分股加载失败', 'box');
+        throttleErr($('box'), '成分股加载失败', 'sect_comp');
       }
     }
     function loadMapFrame() {
