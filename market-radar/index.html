@@ -4112,12 +4112,14 @@
       var tot = po + pn + pd;
       return { po: Math.round(po / tot * 100), pn: Math.round(pn / tot * 100), pd: Math.round(pd / tot * 100) };
     }
-    function fcZones(price, sig, anchor) {
+    function fcZones(base, sig, anchor) {
+      /* base = 区间基准价（用昨收 prevClose，确保 bull/bear/neutral 区间与 actualPct 分母对齐） */
+      base = base > 0 ? base : 1;
       var vol = 0.02;
       if (sig && sig.hi20 && sig.lo20 && sig.lo20 > 0) vol = Math.min(0.06, Math.max(0.01, (sig.hi20 / sig.lo20 - 1) / 2));
-      var neutral = [price * (1 - vol), price * (1 + vol)];
-      var bull = [price, Math.max(anchor ? anchor.bull : 0, price * (1 + 2 * vol))];
-      var bear = [Math.min(anchor ? anchor.bear : 1e18, price * (1 - 2 * vol)), price];
+      var neutral = [base * (1 - vol), base * (1 + vol)];
+      var bull = [base, Math.max(anchor ? anchor.bull : 0, base * (1 + 2 * vol))];
+      var bear = [Math.min(anchor ? anchor.bear : 1e18, base * (1 - 2 * vol)), base];
       return { bear: bear, neutral: neutral, bull: bull, vol: vol };
     }
     var fcPeriod = 'day';
@@ -4182,7 +4184,7 @@
           .concat(sg.neu.map(function (t) { return '<span class="fc-tag flat">' + esc(t) + '</span>' }));
         sgBox.innerHTML = tags.length ? '<div class="row-sub" style="margin:4px 2px 2px">触发规则信号</div><div class="fc-tags">' + tags.join('') + '</div>' : '<div class="row-sub" style="margin:4px 2px">信号待计算</div>';
       }
-      var z = price ? fcZones(price, sig, it.anchor) : null;
+      var z = price ? fcZones(q.pre || price, sig, it.anchor) : null;
       if (price) {
         box.querySelector('[data-f="bear"]').textContent = fmtZone(z.bear);
         box.querySelector('[data-f="neutral"]').textContent = fmtZone(z.neutral);
@@ -5015,9 +5017,10 @@
     function saveFcSnapshot(it, q, sig, prob, zones) {
       if (!q || !(q.price > 0)) return;
       var today = ts2date(Date.now());
+      /* price = 推演时刻基准价（一般是收盘后 = 收盘价），prevClose = 昨收（用于次日回填算真实涨跌） */
       var snap = {
         key: itemKey(it), type: it.type, code: it.code, name: it.name || it.code, sector: it.sector || '', date: today,
-        price: q.price, pct: q.pct == null ? null : q.pct, score: sig ? sig.score : null,
+        price: q.price, prevClose: q.pre || q.price, pct: q.pct == null ? null : q.pct, score: sig ? sig.score : null,
         locks: sig && sig.locks ? { trend: !!sig.locks.trend, active: !!sig.locks.active, money: !!sig.locks.money } : null,
         po: prob.po, pn: prob.pn, pd: prob.pd, dom: domScenario(prob),
         bear: zones.bear, neutral: zones.neutral, bull: zones.bull,
@@ -5034,10 +5037,16 @@
         try {
           var q = await quoteFor({ type: s.type, code: s.code });
           if (q && q.price > 0 && s.price > 0) {
+            /* 真实当日涨跌 = 次日实际价 / 推演时昨收 - 1（才是对的！之前用推演时现价当分母是错的） */
+            var base = s.prevClose || s.price;
             s.actualPrice = q.price;
-            s.actualPct = (q.price / s.price - 1) * 100;
+            s.actualPct = (q.price / base - 1) * 100;
+            /* 方向命中：按真实涨跌 vs 预判情景（judgeDir 语义不变：bull要涨、bear要跌、neutral窄幅） */
             s.hitDir = judgeDir(s.dom, s.actualPct);
-            s.hitZone = s.neutral ? (q.price >= s.neutral[0] && q.price <= s.neutral[1]) : null;
+            /* 区间命中修复：按 dom 选对应区间！之前不管 bull/bear 都只查 neutral → 方向对了区间却判错
+               bull 看 bull 区间、bear 看 bear 区间、neutral 看 neutral 区间 */
+            var zoneArr = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
+            s.hitZone = zoneArr ? (q.price >= zoneArr[0] && q.price <= zoneArr[1]) : null;
             s.status = 'done';
             if (s.hitDir != null && s.locks) {
               var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
