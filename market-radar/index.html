@@ -800,71 +800,172 @@
 
       <section class="page" id="page-help">
         <div class="note">
-          <b>📖 行情雷达 · 使用说明</b><br>
-          本页汇总所有模块的功能介绍、数据来源、刷新频率与注意事项。数据仅供研究参考，不构成任何投资建议。
+          <b>📖 行情雷达 · 完整使用手册</b><br>
+          从左侧导航进入各模块。数据仅供研究参考，不构成任何投资建议。微信/QQ/UC 内置浏览器经常拦截，请改用 Safari / Chrome / Edge。
         </div>
+
+        <!-- =============== 快速上手 =============== -->
+        <div class="sec-title">🚀 快速上手（3 步）</div>
         <div class="help-grid">
-          <div class="help-card"><div class="help-card-icon">⭐</div><div class="help-card-body"><div class="help-card-title">自选</div><div class="help-card-desc">收藏常用标的，在详情页点 ★ 加入。支持 Gitee 云同步（上传/拉取/智能合并），本机 IndexedDB 自动保存。</div><div class="help-card-tags"><span>主页面</span><span>Gitee 同步</span><span>本地缓存</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">📈</div><div class="help-card-body"><div class="help-card-title">A股行情</div><div class="help-card-desc">上证指数/深证成指/创业板指 + 热门股票 + 搜索。点击任意股票进入详情，查看资金流、技术指标、K线与三把锁信号。</div><div class="help-card-tags"><span>东财 push2</span><span>3秒刷新</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">💰</div><div class="help-card-body"><div class="help-card-title">基金 ETF</div><div class="help-card-desc">场外基金显示昨日净值 + 盘中估算估值；ETF/LOF 显示场内实时价。数据源：天天基金 fund.eastmoney.com。</div><div class="help-card-tags"><span>天天基金</span><span>盘后</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">🪙</div><div class="help-card-body"><div class="help-card-title">币圈</div><div class="help-card-desc">主流币实时行情（USDT 计价）。数据源：Binance 官方 data-api.binance.vision，24h ticker 批量拉取，秒级更新。</div><div class="help-card-tags"><span>Binance</span><span>实时</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">🥇</div><div class="help-card-body"><div class="help-card-title">金银</div><div class="help-card-desc">黄金ETF资金流（华安 518880 主力净流入 · 分钟级）+ 国际金价 XAU + 白银 XAG（gold-api.com）+ Gate.io 合约多空比 + 实物现货参考价。</div><div class="help-card-tags"><span>东财</span><span>Gold API</span><span>Gate.io</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">🤖</div><div class="help-card-body"><div class="help-card-title">AI 分析</div><div class="help-card-desc">内置 DeepSeek 密钥，一键生成买卖参考、情景推演、复盘建议。支持自选列表批量处理。费用由内置额度承担，无需用户额外提供。</div><div class="help-card-tags"><span>DeepSeek</span><span>内置密钥</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">🔮</div><div class="help-card-body"><div class="help-card-title">情景推演</div><div class="help-card-desc">规则模型（均线排列 + MACD 多空 + RSI 区间 + 布林位置）逐项打分，估算偏多/中性/偏空 三种情景概率与价格区间。支持 日/周/月/年 周期切换。</div><div class="help-card-tags"><span>规则模型</span><span>30秒刷新</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">📊</div><div class="help-card-body"><div class="help-card-title">复盘回测</div><div class="help-card-desc">每次推演自动留存快照（IndexedDB）；次日打开自动回填，统计方向命中率 + 区间命中率。支持 CSV 导出 / JSON 备份 / Gitee 云同步。</div><div class="help-card-tags"><span>IndexedDB</span><span>Gitee</span><span>CSV</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">🗺️</div><div class="help-card-body"><div class="help-card-title">大盘云图</div><div class="help-card-desc">东财板块行情，面积≈成交额，红涨绿跌，颜色深浅=涨跌幅。点板块看成分股与领涨名单，每 3 秒自动刷新。支持行业/概念切换。</div><div class="help-card-tags"><span>东财</span><span>3秒刷新</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">🔗</div><div class="help-card-body"><div class="help-card-title">板块联动</div><div class="help-card-desc">查看自选个股所属板块当日强弱、涨跌家数与龙头共振，作为市场环境参考。板块集体走弱时，个股技术面再好也需谨慎。</div><div class="help-card-tags"><span>环境因子</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">🌐</div><div class="help-card-body"><div class="help-card-title">宏观数据</div><div class="help-card-desc">主要货币汇率（open.er-api.com · 10分钟刷新）+ CPI/PPI/PMI/GDP（datacenter-web.eastmoney.com · 月/季更新）+ 全球主要股指。</div><div class="help-card-tags"><span>东财</span><span>open.er-api</span></div></div></div>
-          <div class="help-card"><div class="help-card-icon">📰</div><div class="help-card-body"><div class="help-card-title">国际快讯</div><div class="help-card-desc">华尔街见闻全球频道（美联储/美元/黄金/原油/美股/加密），约 60 秒自动刷新。「重要」= 平台标注 score≥2。支持按频道筛选。</div><div class="help-card-tags"><span>华尔街见闻</span><span>60秒刷新</span></div></div></div>
+          <div class="help-card"><div class="help-card-icon">①</div><div class="help-card-body"><div class="help-card-title">登录 & 搜索</div><div class="help-card-desc">首次打开输入账号密码进入。左侧选「A股行情」→ 点击搜索框 → 输入股票代码（如 600519）或名称（如 茅台）→ 回车。</div></div></div>
+          <div class="help-card"><div class="help-card-icon">②</div><div class="help-card-body"><div class="help-card-title">加入自选</div><div class="help-card-desc">点股票行 → 进入详情页 → 点右上角 ★ → 该标的加入自选。币圈/基金同样操作。自选后情景推演会自动为它们生成明日概率推演。</div></div></div>
+          <div class="help-card"><div class="help-card-icon">③</div><div class="help-card-body"><div class="help-card-title">看推演 → 等复盘</div><div class="help-card-desc">侧边栏点「🔮 情景推演」看自选标的三情景概率和价格区间。次日打开「📊 复盘回测」→ 点🔄回填统计 → 自动算方向/区间命中率 + 更新三把锁权重。</div></div></div>
         </div>
-        <div class="sec-title">🔑 详情页能力</div>
-        <div class="help-grid" style="grid-template-columns:repeat(auto-fill, minmax(220px, 1fr))">
-          <div class="help-card-mini"><b>💰 主力资金流</b><br>单笔金额估算（超大单>100万、大单20~100万），≠真实申赎</div>
-          <div class="help-card-mini"><b>📊 技术指标</b><br>MACD / RSI14 / BOLL20 / 均线，附一句话解读</div>
-          <div class="help-card-mini"><b>🔒 三把锁</b><br>趋势锁 + 股性锁 + 资金锁 = 买入共振信号</div>
-          <div class="help-card-mini"><b>📈 K线</b><br>日 / 周 / 月 / 30分 / 5分，支持拖动平移 + 缩放</div>
-          <div class="help-card-mini"><b>💡 买卖参考</b><br>买入区间 / 卖出区间 / 止损位 / 支撑压力位</div>
-          <div class="help-card-mini"><b>📚 基本面</b><br>东财F10：营收净利润/ROE/毛利率/负债率/EPS（个股）</div>
-          <div class="help-card-mini"><b>👥 筹码</b><br>股东户数变化 + 董监高增减持（个股）</div>
-          <div class="help-card-mini"><b>📢 公告 / 快讯</b><br>东财公告原文 + 相关市场快讯（个股）</div>
-        </div>
-        <div class="sec-title">☁️ Gitee 云同步</div>
-        <div class="sig-card"><div style="line-height:1.9">
-          • <b>仓库：</b>xu-kai666/a-post-mortem-analysis · master 分支<br>
-          • <b>数据范围：</b>自选 / 复盘 / 推演 三项独立文件<br>
-          • <b>同步按钮：</b>顶栏 ☁️ 一键覆盖上传全部；各项页面顶部 ☁️ 按钮为单项覆盖上传；⬇️ 按钮为单项覆盖下载<br>
-          • <b>智能合并：</b>自选双向智能去重合并；复盘和推演覆盖同步<br>
-          • <b>注意：</b>所有数据仅存仓库文件，公开可读，请勿上传敏感信息
-        </div></div>
-        <div class="sec-title">⚡ 数据源速查</div>
+
+        <!-- =============== 侧边导航全清单 =============== -->
+        <div class="sec-title">🧭 侧边导航 · 17 个模块一览</div>
         <table class="help-table">
-          <thead><tr><th>模块</th><th>数据源</th><th>频率</th><th>鉴权</th></tr></thead>
+          <thead><tr><th>图标</th><th>模块</th><th>功能</th><th>刷新</th><th>怎么用</th></tr></thead>
           <tbody>
-            <tr><td>A股行情</td><td>push2.eastmoney.com</td><td>3秒</td><td>免</td></tr>
-            <tr><td>主力资金流</td><td>push2.eastmoney.com</td><td>分钟级</td><td>免</td></tr>
-            <tr><td>基金</td><td>fundmobapi.eastmoney.com</td><td>盘后</td><td>免</td></tr>
-            <tr><td>币圈</td><td>data-api.binance.vision</td><td>秒级</td><td>免</td></tr>
-            <tr><td>金银</td><td>gold-api.com + Binance + Gate.io</td><td>分钟级</td><td>免</td></tr>
-            <tr><td>汇率</td><td>open.er-api.com</td><td>10分钟</td><td>免</td></tr>
-            <tr><td>宏观经济</td><td>datacenter-web.eastmoney.com</td><td>月/季</td><td>免</td></tr>
-            <tr><td>国际快讯</td><td>api-one-wscn.awtmt.com</td><td>60秒</td><td>免</td></tr>
-            <tr><td>云同步</td><td>Gitee REST API</td><td>手动</td><td>内置 Token</td></tr>
-            <tr><td>AI 分析</td><td>api.deepseek.com</td><td>按需</td><td>内置密钥</td></tr>
+            <tr><td>⭐</td><td>自选</td><td>你收藏的标的列表，可搜索、删、批量AI分析</td><td>手动</td><td>详情页★加入 → 这里自动出现；☁️上传同步到 Gitee；⬇️拉取从 Gitee 恢复</td></tr>
+            <tr><td>📈</td><td>A股行情</td><td>上证/深证/创业板 + 热门榜 + 个股搜索</td><td>3秒</td><td>点击行情行 → 进详情；详情页看K线/资金流/公告/AI分析</td></tr>
+            <tr><td>💰</td><td>基金ETF</td><td>场外基金净值 + 盘中估算；ETF/LOF场内实时价</td><td>20秒</td><td>输入基金代码（如 110011）；场外基金盘中价是估算值，以盘后基金公司公告为准</td></tr>
+            <tr><td>🪙</td><td>币圈</td><td>BTC/ETH/SOL 等主流币 + 山寨币实时行情</td><td>5秒</td><td>价格=Binance USDT 计价；支持按自选过滤、批量加入自选</td></tr>
+            <tr><td>🥇</td><td>金银</td><td>黄金ETF资金流 + 国际金价/银价 + Gate合约多空比</td><td>资金流15秒 / 现货60秒</td><td>「资金流」= 按单笔成交额估算的主力净流入（≠真实申赎）；Gate多空比反映市场情绪极端程度</td></tr>
+            <tr><td>🔥</td><td>涨停梯队</td><td>东财涨停池 · 连板天数分组 + 炸板统计 + 龙头Top10</td><td>30秒</td><td>连板天数越多市场关注度越高；主力净流入大说明游资集中介入；炸板率高说明分歧大</td></tr>
+            <tr><td>💸</td><td>游资雷达</td><td>涨停池按主力资金聚合 Top15 + 行业热力图</td><td>30秒</td><td>主力净流入=大资金主动买入净额；Top15 是当日最受游资追捧的方向；红色柱=净流入，绿=流出</td></tr>
+            <tr><td>🎭</td><td>热门概念</td><td>涨停池按行业板块 hybk 聚合 → 找当日主线</td><td>30秒</td><td>涨停家数最多的板块=市场主线；配合涨停梯队的连板龙头看强度</td></tr>
+            <tr><td>🤖</td><td>AI分析</td><td>DeepSeek 生成买卖参考/情景推演/复盘建议</td><td>按需</td><td>内置密钥不额外付费；支持自选批量；点按钮前确保已在自选列表有标的</td></tr>
+            <tr><td>🔮</td><td>情景推演</td><td>规则模型算三情景概率 + 价格区间 + 三把锁打分</td><td>30秒</td><td>日/周/月/年周期切换；乐观/中性/悲观区间是模型估算，不是保证；"三把锁"全亮=买入共振</td></tr>
+            <tr><td>📊</td><td>复盘回测</td><td>自动回填推演快照 → 算命中率 → 三把锁权重进化</td><td>手动🔄</td><td>点🔄回填统计 → 自动拉实时价算方向/区间命中；CSV导出可离线分析；权重随命中/未命中自进化</td></tr>
+            <tr><td>📰</td><td>国际快讯</td><td>华尔街见闻 全球频道（美联储/美元/黄金/加密）</td><td>60秒</td><td>"重要"标签=平台标注 score≥2；按频道筛选只看美联储/加密等单一主题</td></tr>
+            <tr><td>🗺️</td><td>大盘云图</td><td>东财板块行情，面积≈成交额，颜色=涨跌幅</td><td>15秒</td><td>点板块 → 看成分股龙头；红=涨绿=跌；支持行业/概念板块切换</td></tr>
+            <tr><td>🔗</td><td>板块联动</td><td>自选个股所属板块强弱 + 龙头共振</td><td>15秒</td><td>板块集体走弱时，个股技术面再好也要谨慎；是交易前必看的"环境因子"</td></tr>
+            <tr><td>🌐</td><td>宏观数据</td><td>10种汇率 + CPI/PPI/PMI + 全球主要股指</td><td>汇率10分 / 经济15分 / 股指30秒</td><td>汇率影响进口/出口/黄金定价；PMI荣枯线50上方扩张下方收缩；全球股指用来判断外围环境</td></tr>
+            <tr><td>📖</td><td>使用说明</td><td>本页</td><td>—</td><td>随时回来查</td></tr>
           </tbody>
         </table>
+
+        <!-- =============== 详情页 =============== -->
+        <div class="sec-title">🔍 详情页里有什么（点击任意行情行进入）</div>
+        <div class="help-grid" style="grid-template-columns:repeat(auto-fill, minmax(260px, 1fr))">
+          <div class="help-card-mini"><b>💰 主力资金流（分钟级）</b><br>按单笔成交金额估算：超大单>100万、大单20~100万、中单5~20万、小单<5万。<br><br>⚠️ 这是按成交额分类的估算值，不是证券交易所的真实申赎数据。</div>
+          <div class="help-card-mini"><b>📊 技术指标 + 一句话解读</b><br>MACD（红柱看多、绿柱看空、零轴上下判断趋势）<br>RSI14（>70超买、<30超卖）<br>BOLL20（上轨压力、下轨支撑、收窄蓄势）<br>MA5/10/20/60（多头/空头排列判断）</div>
+          <div class="help-card-mini"><b>🔒 三把锁共振信号</b><br><b>趋势锁</b>：均线多头排列 + MACD 零轴上方 点亮<br><b>股性锁</b>：20日振幅够大 + 近期有放量 点亮<br><b>资金锁</b>：主力净流入为正 + 超大单占比高 点亮<br>全亮 = 买点共振；权重随复盘命中自动进化</div>
+          <div class="help-card-mini"><b>📈 K 线（日/周/月/年 + 30分/15分/5分）</b><br>腾讯 ifzq.gtimg.cn 主源（145ms 极速）；15秒自动增量刷新最后一根 candle（不是全量重拉）。<br><br>左右拖动平移、双指缩放；底部指标 MACD/RSI 切换。</div>
+          <div class="help-card-mini"><b>💡 买卖参考 / 区间 / 止损</b><br>AI 根据当前价格 + 技术指标 + 资金流生成。买入区间=低风险吸筹区；止损=跌破即离场；仅供研究参考。</div>
+          <div class="help-card-mini"><b>📚 基本面（个股）</b><br>东财 F10：营收/净利润同比、ROE、毛利率、资产负债率、EPS、PEG、PB、PE。<br>基金/币圈/板块详情页显示对应口径的数据。</div>
+          <div class="help-card-mini"><b>👥 筹码（个股）</b><br>股东户数变化（户数减少=筹码集中）、董监高增减持记录、北向资金持股变动。</div>
+          <div class="help-card-mini"><b>📢 公司公告 + 快讯</b><br>东财 np-anotice-stock CORS 接口（fetchJSON 方式，不走 script tag 避免 ORB 拦截）。巨潮搜索链接作为 fallback。</div>
+        </div>
+
+        <!-- =============== 情景推演怎么用 =============== -->
+        <div class="sec-title">🔮 情景推演 · 完整用法</div>
+        <div class="sig-card"><div style="line-height:1.8">
+          <b>推演是什么：</b>对自选列表里每个标的，用规则模型打分 + 三把锁加权，给出<b>偏多 / 中性 / 偏空</b>三种情景的概率（和100%）+ 对应的<b>价格区间</b>。<br><br>
+          <b>生成时间：</b>每次打开推演页 / 切换周期（日/周/月/年）/ tick 30秒刷新 时自动重算。自选列表变动（加/删）也会触发重算。<br><br>
+          <b>概率怎么算：</b>
+          <span style="display:block;margin-left:16px;margin-top:6px">① 收集信号：均线排列（多头+2/空头-2）+ MACD 零轴上下 + RSI 区间 + 布林位置 + 主力资金净流入方向</span>
+          <span style="display:block;margin-left:16px">② 三把锁加权：趋势锁权重×趋势信号 + 股性锁权重×振幅信号 + 资金锁权重×资金信号 = 总分</span>
+          <span style="display:block;margin-left:16px">③ 总分映射到三情景概率：分越高 bull 概率越高，分越低 bear 概率越高，中间=neutral</span>
+          <span style="display:block;margin-left:16px">④ 价格区间：围绕<b>昨收</b>构造，neutral=[昨收±vol]、bull=[昨收,昨收+2vol]、bear=[昨收-2vol,昨收]</span><br>
+          <b>vol 从哪来：</b>20 日 hi20/lo20 波动幅度的半程，限幅 1%~6%；个股锚定表有手工覆盖值（如茅台 anchor bull=1942）。<br><br>
+          <b>推演快照自动留存：</b>每次推演完成后自动 saveFcSnapshot()，存 IndexedDB（predictSnapshot 表，key=itemKey+date）。同时保存 prevClose（昨收，用于次日回填算真实涨跌）。
+        </div></div>
+
+        <!-- =============== 复盘回测完整闭环 =============== -->
+        <div class="sec-title">📊 复盘回测 · 完整闭环（生成→留存→回填→统计→进化）</div>
+        <div class="sig-card"><div style="line-height:1.9">
+          <b>闭环 5 步：</b><br>
+          <span style="display:block;margin-left:16px">① <b>推演生成</b>（推演页 tick 自动）→ saveFcSnapshot → IndexedDB pending 状态</span>
+          <span style="display:block;margin-left:16px">② <b>推送云端</b>（☁️ 上传按钮）→ Gitee forecast.json logs 数组</span>
+          <span style="display:block;margin-left:16px">③ <b>拉回云端</b>（⬇️ 拉取按钮）→ snapSaveAll <b>智能合并</b>（同 key+date 取 ts 更新的 / 本地 pending 不被覆盖）</span>
+          <span style="display:block;margin-left:16px">④ <b>回填统计</b>（🔄 回填按钮 / 拉取后自动）→ reviewBackfill → 拉实时价算 actualPct=(实际价/昨收-1)*100 → judgeDir 判方向命中 → 按 dom 查对应区间判区间命中</span>
+          <span style="display:block;margin-left:16px">⑤ <b>权重进化</b>（回填完成自动）→ bumpLockWeights → 命中因子权重 +0.05（上限1.5），未命中 -0.05（下限0.5）→ 存 Dexie factorWeight 表 → 下次推演自动用新权重</span><br>
+          <b>方向命中判法：</b>bull 情景要实际涨（pct>0）、bear 情景要实际跌（pct<0）、neutral 要窄幅震荡（|pct|≤2%）。<br>
+          <b>区间命中判法：</b>bull 查 bull 区间、bear 查 bear 区间、neutral 查 neutral 区间。区间<b>全部围绕昨收构造</b>，与 actualPct 分母完全对齐。<br>
+          <b>快照保留上限：</b>400 条（超出自动删最早的）。CSV 导出字段：日期/代码/名称/类型/推演价/当日涨跌%/SSR/主导情景/乐观%/中性%/悲观%/实际价/实际涨跌%/方向命中/区间命中。
+        </div></div>
+
+        <!-- =============== 云端同步 =============== -->
+        <div class="sec-title">☁️ Gitee 云同步（跨设备/浏览器/手机）</div>
+        <div class="sig-card"><div style="line-height:1.9">
+          <b>账号：</b>内置 Gitee Personal Access Token（已配置，无需额外提供）。<br>
+          <b>仓库：</b>xu-kai666/a-post-mortem-analysis · master 分支<br>
+          <b>三个独立文件：</b><br>
+          <span style="display:block;margin-left:16px">· <code>market-radar/watch.json</code> — 自选列表 items 数组（双向智能去重合并）</span>
+          <span style="display:block;margin-left:16px">· <code>market-radar/review.json</code> — AI 复盘日志 logs 数组（覆盖同步）</span>
+          <span style="display:block;margin-left:16px">· <code>market-radar/forecast.json</code> — 推演快照 logs 数组（覆盖同步 + 智能合并 pending）</span><br>
+          <b>什么时候用：</b>
+          <span style="display:block;margin-left:16px">· 换电脑/浏览器 → 点「同步拉取全部」→ 自选/推演/复盘 全回来</span>
+          <span style="display:block;margin-left:16px">· 手机浏览器登录 → 同步拉取 → 路上也能看你的自选</span>
+          <span style="display:block;margin-left:16px">· 清理本机数据前 → 先☁️上传 → Gitee 留底</span><br>
+          <b>同步按钮位置：</b>
+          <span style="display:block;margin-left:16px">· 自选页顶部：☁️ 上传自选 / ⬇️ 拉取自选（单项）</span>
+          <span style="display:block;margin-left:16px">· 复盘回测页顶部：☁️ 覆盖上传 三项 / ⬇️ 同步拉取 三项 / 🔄 回填统计</span>
+          <span style="display:block;margin-left:16px">· 顶栏⚙️设置：一键覆盖上传 / 一键同步拉取</span><br>
+          <b>智能合并逻辑：</b>自选：双向合并去重（本地+远端去重后并存）。推演：同 key+date 取 ts 更新的那条（刚生成的 pending 不会被云端旧快照覆盖）。<br>
+          ⚠️ 仓库公开可读，请勿上传敏感信息。Token 仅存在于你浏览器 localStorage，仓库文件不含 Token。
+        </div></div>
+
+        <!-- =============== 数据刷新频率 =============== -->
+        <div class="sec-title">⏱️ 按模块独立刷新频率</div>
+        <table class="help-table">
+          <thead><tr><th>模块</th><th>刷新频率</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>A股实时行情</td><td>3 秒</td><td>push2.eastmoney.com / qt.gtimg.cn 双源</td></tr>
+            <tr><td>A股详情页行情</td><td>15 秒</td><td>减少请求风暴</td></tr>
+            <tr><td>主力资金流</td><td>15 秒</td><td>push2.eastmoney.com 逐笔聚合</td></tr>
+            <tr><td>币圈 24h ticker</td><td>5 秒</td><td>Binance data-api.binance.vision</td></tr>
+            <tr><td>基金净值</td><td>20 秒</td><td>天天基金 fundmobapi 盘后更新</td></tr>
+            <tr><td>金银现货</td><td>60 秒</td><td>gold-api.com + Gate.io 合约</td></tr>
+            <tr><td>国际快讯</td><td>60 秒</td><td>华尔街见闻 api-one-wscn.awtmt.com</td></tr>
+            <tr><td>大盘云图 / 板块联动</td><td>15 秒</td><td>东财 push2.eastmoney.com clist</td></tr>
+            <tr><td>涨停梯队 / 游资 / 概念</td><td>60 秒</td><td>东财 push2ex.eastmoney.com 涨停池</td></tr>
+            <tr><td>情景推演</td><td>30 秒</td><td>规则模型 + K线 + 资金流</td></tr>
+            <tr><td>汇率</td><td>10 分钟</td><td>open.er-api.com</td></tr>
+            <tr><td>宏观经济（CPI/PMI等）</td><td>15 分钟</td><td>datacenter-web.eastmoney.com</td></tr>
+            <tr><td>全球股指</td><td>30 秒</td><td>东财 push2.eastmoney.com</td></tr>
+            <tr><td>K线实时 tick</td><td>15 秒</td><td>只增量更新最后一根，不全量重拉 320 根</td></tr>
+          </tbody>
+        </table>
+        <div class="sig-card" style="margin-top:12px;line-height:1.8">
+          💡 <b>省电省流量：</b>浏览器标签页不可见时（切到别的App/窗口），所有后台请求自动暂停。切回来立即恢复刷新。
+        </div>
+
+        <!-- =============== 数据源速查 =============== -->
+        <div class="sec-title">🔌 数据源速查（双源冗余）</div>
+        <table class="help-table">
+          <thead><tr><th>模块</th><th>主源</th><th>备源</th><th>鉴权</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>A股行情</td><td>push2.eastmoney.com</td><td>qt.gtimg.cn</td><td>免</td><td>✅</td></tr>
+            <tr><td>主力资金流</td><td>push2.eastmoney.com</td><td>—</td><td>免</td><td>✅</td></tr>
+            <tr><td>个股K线</td><td>web.ifzq.gtimg.cn (145ms)</td><td>push2his 3s超时</td><td>免</td><td>✅</td></tr>
+            <tr><td>基金K线</td><td>web.ifzq.gtimg.cn</td><td>fund.eastmoney.com pingzhongdata.js</td><td>免</td><td>✅</td></tr>
+            <tr><td>公告</td><td>np-anotice-stock.eastmoney.com fetchJSON (CORS allow-origin:*)</td><td>巨潮搜索链接</td><td>免</td><td>✅ ORB only blocks script tag; fetchJSON works</td></tr>
+            <tr><td>基金净值</td><td>fundmobapi.eastmoney.com</td><td>—</td><td>免</td><td>✅</td></tr>
+            <tr><td>币圈</td><td>data-api.binance.vision</td><td>—</td><td>免</td><td>✅</td></tr>
+            <tr><td>金银</td><td>gold-api.com + Gate.io</td><td>—</td><td>免</td><td>✅</td></tr>
+            <tr><td>涨停池/游资/概念</td><td>push2ex.eastmoney.com</td><td>—</td><td>免</td><td>✅ 不跨域，浏览器直连</td></tr>
+            <tr><td>板块联动/云图</td><td>push2.eastmoney.com</td><td>—</td><td>免</td><td>⚠️ 跨域走 JSONP</td></tr>
+            <tr><td>汇率</td><td>open.er-api.com</td><td>—</td><td>免</td><td>✅</td></tr>
+            <tr><td>宏观经济</td><td>datacenter-web.eastmoney.com</td><td>—</td><td>免</td><td>✅</td></tr>
+            <tr><td>国际快讯</td><td>api-one-wscn.awtmt.com</td><td>—</td><td>免</td><td>✅</td></tr>
+            <tr><td>云同步</td><td>Gitee REST API</td><td>—</td><td>内置 Token</td><td>✅</td></tr>
+            <tr><td>AI 分析</td><td>api.deepseek.com</td><td>—</td><td>内置密钥</td><td>✅</td></tr>
+          </tbody>
+        </table>
+
+        <!-- =============== 错误提示行为说明 =============== -->
+        <div class="sec-title">🛠️ 错误提示怎么表现</div>
+        <div class="sig-card"><div style="line-height:1.8">
+          <b>错误 toast（顶部滑出）：</b>2.2 秒自动消失 / 可点击立即关闭 / 关闭后该类错误永久静默（下次只有<b>不同类型</b>的错误才会再弹）。登录页期间所有 toast 不显示。<br><br>
+          <b>模块内错误（替换"加载中"）：</b>带 ✕ 前缀 / 可点击关闭（点了这类错误以后永远不再弹）/ 5 秒自动 fade 隐藏 / 不同错误类型独立节流互不干扰。<br><br>
+          <b>节流策略：</b>3 分钟内同类型错误不重复报。每个模块独立 key（资金流=flow / 国际行情=metal_global / 汇率=macro_fx / 板块=sect_link …）。<br><br>
+          <b>🔧 网络自检：</b>顶栏🔧按钮 → 一键跑腾讯K线/东财公告/天天基金/Binance等13个数据源的连通性测试。某个一直红=该接口对你的网络环境不可达。
+        </div></div>
+
+        <!-- =============== 免责声明 =============== -->
         <div class="sec-title">⚠️ 免责声明</div>
         <div class="sig-card"><div style="line-height:1.9; color:var(--tx2); font-size:12px">
           • 行情雷达展示的数据均来自公开第三方接口，作者不对其准确性、完整性、时效性做出承诺；<br>
           • 本工具提供的评分、推演、买卖区间、复盘结果、AI 分析等均为研究参考，<b>不构成任何投资建议</b>；<br>
           • 概率是规则加权推演、不是涨跌保证；所有价格区间为模型估算，与实际可能有显著偏差；<br>
+          • 主力资金流是按成交额分类的估算值，≠证券交易所真实申赎数据；<br>
+          • 基金盘中估算估值不等于基金公司正式公布的净值；<br>
           • 作者不承担任何因使用本工具导致的直接或间接损失；<br>
           • 投资有风险，入市需谨慎。请结合自身风险承受能力独立判断。
         </div></div>
-        <div class="sec-title">🔧 自检与帮助</div>
-        <div class="sig-card" style="display:flex; align-items:center; justify-content:space-between; gap:12px">
-          <div style="flex:1; color:var(--tx2); font-size:12px; line-height:1.6">遇到数据加载失败？点顶栏 🔧 按钮运行网络自检，可以快速排查数据源可用性。微信/QQ/UC 内置浏览器经常拦截，请改用 Safari / Chrome / Edge。</div>
-          <button class="btn btn-sm" id="help-diag">🔧 立即自检</button>
-        </div>
       </section>
 
 
