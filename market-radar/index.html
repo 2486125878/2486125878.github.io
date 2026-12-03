@@ -285,8 +285,9 @@
   #_auth_box h2 { font-size:22px; margin-bottom:6px; font-weight:700 }
   #_auth_box > p { color:var(--tx2); font-size:13px; margin-bottom:24px }
   #_auth_box label { display:block; text-align:left; font-size:12px; color:var(--tx2); margin:14px 0 6px; font-weight:500 }
-  #_auth_box input { width:100%; background:var(--bg-elev); border:1px solid var(--line); border-radius:var(--radius-sm); color:var(--tx); padding:12px 14px; font-size:15px; outline:none; transition:border-color .12s, box-shadow .12s; font-family:inherit }
-  #_auth_box input:focus { border-color:var(--ac); box-shadow:0 0 0 3px var(--ac-soft) }
+  #_auth_box input { width:100%; background:var(--bg-elev); border:1px solid var(--line); border-radius:var(--radius-sm); color:#fff; padding:12px 14px; font-size:15px; outline:none; transition:border-color .12s, box-shadow .12s; font-family:inherit }
+  #_auth_box input[type="password"] { -webkit-text-fill-color:#fff; caret-color:#fff }
+  #_auth_box input:focus { border-color:var(--ac); box-shadow:0 0 0 3px var(--ac-soft); color:#fff; -webkit-text-fill-color:#fff }
   #_auth_box button { width:100%; margin-top:22px; padding:12px; background:var(--ac); border:none; border-radius:var(--radius-sm); color:#fff; font-size:15px; font-weight:600; cursor:pointer; transition:filter .12s, transform .1s; font-family:inherit }
   #_auth_box button:hover { filter:brightness(1.1) }
   #_auth_box button:active { transform:scale(.98) }
@@ -2170,7 +2171,7 @@
       });
       if (!got && items.length && !state.netHintShown) {
         state.netHintShown = true;
-        toast('数据加载失败：点右上角 🔧 自检定位原因');
+        toast('行情源暂时不可达，稍后自动重试');
       }
       return quotes;
     }
@@ -4232,9 +4233,10 @@
       } catch (e) { toast('上传失败：' + (e.message || e)) }
     }
     async function pullWatch() {
+      toast('⤓ 正在从 Gitee 拉取自选…');
       try {
         var raw = await giteeGet(MR_WATCH_PATH);
-        if (!raw) { toast('Gitee 上还没有自选'); return }
+        if (!raw) { toast('Gitee 仓库里还没有自选数据（点 ☁️上传 先存一份）'); return }
         var arr = JSON.parse(raw);
         if (typeof arr === 'object' && Array.isArray(arr.items)) arr = arr.items;
         arr.forEach(function(w) {
@@ -4242,8 +4244,8 @@
             state.watch.push({ type: w.type, code: w.code, name: w.name || '' });
         });
         saveWatch(); renderWatchPage(); fillAiSelect();
-        toast('✅ 拉取合并 → ' + state.watch.length + ' 条');
-      } catch (e) { toast('拉取失败：' + (e.message || e)) }
+        toast('✅ 拉取合并 → ' + state.watch.length + ' 条（远端 ' + arr.length + '）');
+      } catch (e) { toast('❌ 拉取失败：' + (e.message || e)) }
     }
     async function pushReview() {
       try {
