@@ -4309,10 +4309,19 @@
     async function pullForecast() {
       try {
         var raw = await giteeGet(MR_FORECAST_PATH);
-        if (!raw) { toast('Gitee 上还没有推演'); return }
-        var logs = JSON.parse(raw).logs || [];
-        await snapSaveAll(logs);
-        toast('✅ 拉取推演 ' + logs.length + ' 条');
+        if (!raw) { toast('Gitee 上还没有推演记录'); return }
+        var remote = JSON.parse(raw).logs || [];
+        if (!remote.length) { toast('Gitee 上推演为空'); return }
+        var merged = await snapSaveAll(remote);
+        toast('✅ 拉取推演 ' + remote.length + ' 条，合并后 ' + merged.length + ' 条');
+        /* 拉完立即触发回填 → 统计正确率 → 更新权重进化 */
+        await reviewBackfill();
+        var arr = await snapAll();
+        var st = reviewStats(arr);
+        var d = st.dirRate != null ? st.dirRate.toFixed(0) + '%' : '--';
+        var z = st.zoneRate != null ? st.zoneRate.toFixed(0) + '%' : '--';
+        toast('📊 回填 ' + st.done + '/' + st.total + ' · 方向命中 ' + d + ' · 区间命中 ' + z);
+        if (state.tab === 'review') { try { await renderReview() } catch (_) { } }
         if (state.tab === 'forecast') refreshForecast(true);
       } catch (e) { toast('拉取失败：' + (e.message || e)) }
     }
@@ -4331,6 +4340,9 @@
       try { await pullWatch(); d++ } catch (e) {}
       try { await pullReview(); d++ } catch (e) {}
       try { await pullForecast(); d++ } catch (e) {}
+      /* 全部拉完再统一回填一次 + 刷新当前复盘页 */
+      try { await reviewBackfill() } catch (e) {}
+      try { if (state.tab === 'review') { await renderReview() } } catch (e) {}
       toast('✅ 拉取完成 ' + d + '/3');
     }
     async function autoSyncAll() {
@@ -4999,8 +5011,27 @@
     }
     async function snapSaveAll(arr) {
       await dbGate();
-      if (radarDB) { try { await tx(radarDB.predictSnapshot.bulkPut(arr)); return } catch (e) { } }
-      store.set('mr_fcSnap', arr);
+      /* 智能合并：同 key+date，本地优先（刚生成的推演 pending 比 Gitee 旧快照新），保留 Gitee 的 done 回填结果 */
+      var exist = await snapAll();
+      var map = {};
+      exist.forEach(function (x) { map[x.key + '|' + x.date] = x });
+      arr.forEach(function (x) {
+        var k = x.key + '|' + x.date;
+        var old = map[k];
+        if (!old) { map[k] = x }
+        else {
+          /* 两者都 pending 或 Gitee 是 done（带 prevClose/回填结果更完整）→ Gitee 覆盖；
+             但本地是 pending + 本地 ts 更近 → 保留本地（刚生成的推演还没来得及上传） */
+          if ((old.status === 'done' && x.status === 'done') || x.ts > old.ts) map[k] = x;
+          else if (old.status === 'pending' && x.status === 'pending' && x.ts > old.ts) map[k] = x;
+          else map[k] = old;
+        }
+      });
+      var merged = Object.values(map).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0) });
+      if (merged.length > 400) merged = merged.slice(-400);
+      if (radarDB) { try { await tx(radarDB.predictSnapshot.clear()); await tx(radarDB.predictSnapshot.bulkPut(merged)); } catch (e) { } }
+      store.set('mr_fcSnap', merged);
+      return merged;
     }
     async function snapClearAll() {
       await dbGate();
