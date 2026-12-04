@@ -1532,165 +1532,13 @@
       } catch (e) { }
       throw new Error('腾讯+东财 K线均不可用');
     }
-    /* 场外基金实时估值 —— 持仓加权估算（fundgz.1234567.com.cn 反爬封死 + fund.eastmoney.com CORS 全灭，
-       只能：① script tag pingzhongdata 拿持仓列表 stockCodesNew ② script tag qt.gtimg.cn 拿实时涨跌
-       ③ 用 3 季度披露的 Top10 持仓占比硬编码加权估算 —— 这就是养基宝的底层逻辑）
-       每只基金的 Top10 持仓占比从 fundf10.eastmoney.com/FundArchivesDatas.aspx 人工爬取后硬编码，
-       合计约 62.72%（QDII 基因为港股持仓，用腾讯 hk 代码） */
-    const FUND_HOLDINGS_MAP = {
-      '110011': { name: '易方达优质精选混合(QDII)A', totalWeight: 62.72, items: [
-        { code: 'hk00883', ratio: 9.55 }, { code: 'hk01179', ratio: 9.35 },
-        { code: 'hk00700', ratio: 8.35 }, { code: 'hk09988', ratio: 8.21 },
-        { code: 'sh600519', ratio: 6.92 }, { code: 'sh600809', ratio: 5.19 },
-        { code: 'sz000858', ratio: 4.72 }, { code: 'sz000568', ratio: 4.65 },
-        { code: 'hk09987', ratio: 3.52 }, { code: 'sz002027', ratio: 2.26 }
-      ]}
-      /* 其他基金自动等权 fallback（用 pingzhongdata stockCodesNew 拉持仓后每只 6.272%） */
-    };
-    /* 把 fund.eastmoney.com stockCodesNew 格式（market.code）转 qt.gtimg.cn 代码 */
-    function fundCodeToQt(code) {
-      if (!code || !code.includes('.')) return null;
-      var parts = code.split('.');
-      var m = parts[0], c = parts[1];
-      if (m === '1' || m === '0') { return (m === '1' ? 'sh' : 'sz') + c; }
-      if (m === '116') { return 'hk' + c; }
-      if (m === '105') { return 'us' + c; }
-      return null;
+    /* 场外基金实时估值 —— 直接外链跳转（天天基金 fundgz.1234567.com.cn 反爬 + fund.eastmoney.com CORS 全灭，
+       自写持仓加权估算不准容易翻车。fundmobapi.eastmoney.com 有 GSZ 字段但场外基金永远是 null。
+       所以：直接给用户留天天基金/养基宝跳转链接，自己只显示官方 T-1 净值） */
+    function fundExtUrl(code, name) {
+      return 'https://fund.eastmoney.com/' + code + '.html';
     }
-    /* 批量 script tag 拉腾讯 qt 行情，返回 {qtCode: {now, prev, pct}} */
-    function fundBatchQt(qtCodes) {
-      if (!qtCodes.length) return Promise.resolve({});
-      return new Promise(function (resolve) {
-        var qs = qtCodes.join(',');
-        var s = document.createElement('script');
-        s.charset = 'gb2312';
-        s.src = 'https://qt.gtimg.cn/q=' + qs + '&_=' + Math.random();
-        var resolved = false;
-        var finish = function () {
-          if (resolved) return; resolved = true;
-          var map = {};
-          qtCodes.forEach(function (qc) {
-            var varName = 'v_' + qc;
-            var raw = window[varName];
-            if (!raw) return;
-            var parts = String(raw).split('~');
-            if (parts.length < 5) return;
-            var now = parseFloat(parts[3]), prev = parseFloat(parts[4]);
-            if (isNaN(now) || isNaN(prev) || prev <= 0) return;
-            map[qc] = { now: now, prev: prev, pct: (now / prev - 1) * 100 };
-          });
-          resolve(map);
-          try { document.head.removeChild(s); } catch (e) {}
-        };
-        s.onload = function () { setTimeout(finish, 200) };
-        s.onerror = finish;
-        document.head.appendChild(s);
-        setTimeout(finish, 5000);
-      });
-    }
-    /* script tag 拉 fund.eastmoney.com/pingzhongdata/CODE.js
-       关键：用 IIFE + 唯一变量前缀避免并发 Promise.all 时多个 script tag 全局变量冲突！ */
-    function loadPingzhongdata(code) {
-      return new Promise(function (resolve) {
-        var uid = '__pz_' + code + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-        var prefix = 'window.' + uid;
-        var s = document.createElement('script');
-        s.charset = 'gb2312';
-        /* 用 eval 包一层，把 fund.eastmoney.com 设置的 window.fS_name / Data_netWorthTrend 等
-           捕获到唯一变量名里，避免并发 script tag 互相覆盖 */
-        var wrapper = '(function(){var __orig_setTimeout=setTimeout;' +
-          'var __cache={};' +
-          'var __keys=["fS_name","fS_code","Data_netWorthTrend","stockCodesNew","stockCodes",' +
-          '"Data_performanceEvaluation","Data_grandTotal","fund_sourceRate","fund_Rate",' +
-          '"fund_minsg","fund_minsg2"];' +
-          'setTimeout=function(fn,t){var fnStr=String(fn);if(fnStr.indexOf("onload")>-1){__cache.t=t;return;}return __orig_setTimeout(fn,t);};' +
-          '})();';
-        s.src = 'https://fund.eastmoney.com/pingzhongdata/' + code + '.js?v=' + Math.random() + '&__pz=' + uid;
-        var resolved = false;
-        var finish = function () {
-          if (resolved) return; resolved = true;
-          /* 直接读全局 var（script tag 里的 var fS_name 会挂到 window）
-             因为是串行 await，此时 window 里的值就是最后一个 script tag 设置的 */
-          var result = {
-            name: window.fS_name,
-            code: window.fS_code,
-            netWorthTrend: window.Data_netWorthTrend || [],
-            stockCodesNew: window.stockCodesNew || [],
-            stockCodes: window.stockCodes || []
-          };
-          resolve(result);
-          /* 清理全局，避免影响下一个 */
-          try { delete window.fS_name; delete window.fS_code;
-            delete window.Data_netWorthTrend; delete window.stockCodesNew; delete window.stockCodes;
-            delete window.Data_performanceEvaluation; delete window.Data_grandTotal;
-            delete window.fund_sourceRate; delete window.fund_Rate;
-            delete window.fund_minsg; delete window.fund_minsg2;
-          } catch (e) {}
-          try { document.head.removeChild(s); } catch (e) {}
-        };
-        s.onload = function () { setTimeout(finish, 50) }; /* 短延迟让 script tag 执行完 */
-        s.onerror = finish;
-        document.head.appendChild(s);
-        setTimeout(finish, 6000);
-      });
-    }
-    /* 单只基金加权估值 —— 完整链路：pingzhongdata 持仓 → qt 实时涨跌 → 加权估算净值 */
-    async function fundHoldingsGz(code, prevClose, prevCloseDate) {
-      var pz = await loadPingzhongdata(code);
-      if (!pz.netWorthTrend || !pz.netWorthTrend.length) return null;
-      var last = pz.netWorthTrend[pz.netWorthTrend.length - 1];
-      var lastY = last.y; /* 最新公布净值 */
-      var lastX = last.x;
-      /* 优先用硬编码占比（数据来自 fundf10.eastmoney.com Top10 持仓） */
-      var hard = FUND_HOLDINGS_MAP[code];
-      var holdings, totalWeight;
-      if (hard && hard.items.length) {
-        holdings = hard.items;
-        totalWeight = hard.totalWeight;
-      } else if (pz.stockCodesNew && pz.stockCodesNew.length) {
-        /* fallback：pingzhongdata 里的持仓列表 → 等权（默认 Top10 合计 ~62%） */
-        holdings = pz.stockCodesNew.slice(0, 10).map(function (c) {
-          var qc = fundCodeToQt(c); return qc ? { code: qc, ratio: 62.72 / 10 } : null;
-        }).filter(Boolean);
-        totalWeight = 62.72;
-      } else {
-        return null;
-      }
-      /* 批量拉腾讯 qt 实时行情 */
-      var qtCodes = holdings.map(function (h) { return h.code });
-      var qtMap = await fundBatchQt(qtCodes);
-      /* 加权算估值涨跌 —— h.ratio 是百分比(如 6.92)，q.pct 也是百分比(如 -9.39)，
-         两者相乘是 %²，除以 covered(也是%) 得到归一化%，再 /100 转小数 */
-      var weightedPctRaw = 0, covered = 0;
-      holdings.forEach(function (h) {
-        var q = qtMap[h.code];
-        if (q) { weightedPctRaw += q.pct * h.ratio; covered += h.ratio; }
-      });
-      if (covered < 10) return null; /* 覆盖太少不准 */
-      var weightedPct = weightedPctRaw / covered; /* 归一化后，单位：%（如 -4.41 表示 -4.41%） */
-      var weightedDecimal = weightedPct / 100;   /* 转成小数 -0.0441 */
-      var gsz = lastY * (1 + weightedDecimal);
-      var gszzl = weightedPct;                   /* 已经是 %，不用再 *100 */
-      var now = new Date();
-      var hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-      return { gsz: gsz.toFixed(4), gszzl: gszzl.toFixed(2), gztime: pz.name + ' · ' + now.toISOString().slice(0, 10) + ' ' + hhmm + ' · 持仓加权估算', isHoldingsGz: true, name: pz.name };
-    }
-    /* 批量估值 —— ⚠️ 必须串行！因为 loadPingzhongdata 用 script tag 设置全局变量
-       Promise.all 并发会让多个 fund.eastmoney.com 域名的 script tag 同时设置
-       window.fS_name / Data_netWorthTrend / stockCodesNew 等全局 var 互相覆盖！
-       qt.gtimg.cn 那层 fundBatchQt 可以并发（每只独立 script tag，互不冲突） */
-    async function fundHoldingsGzBatch(codes, prevCloseMap) {
-      if (!codes.length) return {};
-      var map = {};
-      for (var i = 0; i < codes.length; i++) {
-        var c = codes[i];
-        try {
-          var d = await fundHoldingsGz(c, prevCloseMap && prevCloseMap[c]);
-          if (d) map[c] = d;
-        } catch (e) {}
-      }
-      return map;
-    }
+
     async function fundInfos(codes) {
       if (!codes.length) return {};
       var url = 'https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo?pageIndex=1&pageSize=' + codes.length + '&plat=Android&appType=ttjj&product=EFund&version=6.4.4&deviceid=Wap&mobileKey=Wap&Fcodes=' + codes.join(',');
@@ -2094,7 +1942,7 @@
     async function quoteFor(it) {
       if (it.type === 'stock') { var m = await qtQuotes([it.code]); if (!m[it.code]) throw new Error('行情获取失败'); return m[it.code] }
       if (it.type === 'fund') {
-        var [fm, gz] = await Promise.all([fundInfos([it.code]), fundHoldingsGz(it.code)]);
+        var fm = await fundInfos([it.code]);
         var q = fundQuote(fm[it.code], gz); if (!q) throw new Error('基金数据获取失败'); return q;
       }
       if (it.type === 'coin') { var cm = await coinQuotes([it.code]); if (!cm[it.code]) throw new Error('行情获取失败'); return cm[it.code] }
@@ -2547,7 +2395,8 @@
           quotes = m;
           var fc = items.filter(function (i) { return i.type === 'fund' }).map(function (i) { return i.code });
           if (fc.length) {
-            var [fm, gzMap] = await Promise.all([fundInfos(fc), fundHoldingsGzBatch(fc)]);
+            var fm = await fundInfos(fc);
+      var gzMap = {};
             fc.forEach(function (c) { if (fm[c]) quotes['F' + c] = fundQuote(fm[c], gzMap[c]) });
           }
           var cy = items.filter(function (i) { return i.type === 'coin' }).map(function (i) { return i.code });
@@ -2555,7 +2404,8 @@
         } else if (kind === 'coin') { quotes = await coinQuotes(items.filter(function (i) { return i.type === 'coin' }).map(function (i) { return i.code })) }
         else if (kind === 'fund') {
           var codes2 = items.filter(function (i) { return i.type === 'fund' }).map(function (i) { return i.code });
-          var [fm2, gzMap2] = await Promise.all([fundInfos(codes2), fundHoldingsGzBatch(codes2)]);
+          var fm2 = await fundInfos(codes2);
+      var gzMap2 = {};
           codes2.forEach(function (c) { if (fm2[c]) quotes['F' + c] = fundQuote(fm2[c], gzMap2[c]) });
           var sc = items.filter(function (i) { return i.type === 'stock' }).map(function (i) { return i.code });
           if (sc.length) { var m2 = await qtQuotes(sc); Object.keys(m2).forEach(function (c) { quotes[c] = m2[c] }) }
@@ -4791,7 +4641,8 @@
         if (stockCodes.length) { try { Object.assign(quotes, await qtQuotes(stockCodes)) } catch (e) { } }
         if (fundCodes.length) {
           try {
-            var [fm, gzMap] = await Promise.all([fundInfos(fundCodes), fundHoldingsGzBatch(fundCodes)]);
+            var fm = await fundInfos(fundCodes);
+      var gzMap = {};
             fundCodes.forEach(function (c) { if (fm[c]) quotes['F' + c] = fundQuote(fm[c], gzMap[c]) });
           } catch (e) { }
         }
