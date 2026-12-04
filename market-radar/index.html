@@ -1505,30 +1505,21 @@
         return out;
       } finally { qtBusy-- }
     }
-    /* A股K线：ashareapi 免费端点主源（12ms，无CORS）+ 腾讯 ifzq script tag 备源 */
+    /* A股K线：ashareapi 主源 + 限流延时重试（腾讯 ifzq 2026-12 WAF 封死彻底下线） */
     async function stockKlines(code, n, period) {
       n = n || 320; period = period || 'day';
-      /* 主源：ashareapi.com —— 免费、无CORS、12ms、数据全 */
-      try {
-        var asharePeriod = ({ 'day': 'day', 'week': 'week', 'month': 'month', '5m': 'minute', '15m': 'minute', '30m': 'minute', '60m': 'minute' })[period] || 'day';
-        var cnt = Math.min(n, 100); /* 免费版单次最多 100 */
-        var r = await fetchJSON('https://api.ashareapi.com/v1/kline?code=' + code + '&type=' + asharePeriod + '&count=' + cnt, 6000);
-        if (r && r.ok && Array.isArray(r.data) && r.data.length) {
-          return r.data.map(function (x) { return { d: x.date, o: parseFloat(x.open), c: parseFloat(x.last), h: parseFloat(x.high), l: parseFloat(x.low), v: parseFloat(x.volume) || 0 } });
-        }
-      } catch (e) { }
-      /* 备源：腾讯 ifzq fetch（可能 CORS 被拦，但有时候能通） */
-      var periodFb = period === 'year' ? 'month' : (['5m','15m','30m','60m','day', 'week', 'month'].indexOf(period) >= 0 ? period : 'day');
-      try {
-        var j = await fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=' + encodeURIComponent(code) + ',' + periodFb + ',,,' + n + ',qfq', 8000);
-        var d = j && j.data && j.data[code];
-        if (d) {
-          var arr = d['qfq' + periodFb] || d[periodFb] || d.qfqday || d.day;
-          if (arr && arr.length) {
-            return arr.map(function (r) { return { d: r[0], o: parseFloat(r[1]), c: parseFloat(r[2]), h: parseFloat(r[3]), l: parseFloat(r[4]), v: parseFloat(r[5]) || 0 } });
+      var asharePeriod = ({ 'day': 'day', 'week': 'week', 'month': 'month', '5m': 'minute', '15m': 'minute', '30m': 'minute', '60m': 'minute' })[period] || 'day';
+      var cnt = Math.min(n, 100);
+      var url = 'https://api.ashareapi.com/v1/kline?code=' + code + '&type=' + asharePeriod + '&count=' + cnt;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (attempt > 0) await new Promise(function (r) { setTimeout(r, 1500) });
+          var r = await fetchJSON(url, 6000);
+          if (r && r.ok && Array.isArray(r.data) && r.data.length) {
+            return r.data.map(function (x) { return { d: x.date, o: parseFloat(x.open), c: parseFloat(x.last), h: parseFloat(x.high), l: parseFloat(x.low), v: parseFloat(x.volume) || 0 } });
           }
-        }
-      } catch (e) { }
+        } catch (e) { }
+      }
       throw new Error('K线数据源均不可用');
     }
     /* 场外基金实时估值 —— 直接外链跳转（天天基金 fundgz.1234567.com.cn 反爬 + fund.eastmoney.com CORS 全灭，
@@ -1564,32 +1555,22 @@
       q.extUrl = fundExtUrl(d.FCODE, d.SHORTNAME);
       return q;
     }
-    /* 基金K线：腾讯 ifzq 升主源 + fund.eastmoney.com 脚本备源（彻底砍 push2his） */
+    /* 基金K线：天天基金 fund.eastmoney.com pingzhongdata.js script tag（腾讯 ifzq 2026-12 WAF 封死彻底下线） */
     async function fundKlines(code, n) {
       n = n || 320;
-      /* 主源：腾讯 ifzq 先试 sh 后试 sz（ETF/场内基金） */
-      try {
-        var j = await fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh' + encodeURIComponent(code) + ',day,,,' + n + ',qfq', 6000);
-        var d = j && j.data && j.data['sh' + code];
-        if (!d) { j = await fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sz' + encodeURIComponent(code) + ',day,,,' + n + ',qfq', 6000); d = j && j.data && j.data['sz' + code] }
-        if (d) {
-          var arr = d.qfqday || d.day;
-          if (arr && arr.length) {
-            return arr.map(function (r) { return { d: r[0], o: parseFloat(r[1]), c: parseFloat(r[2]), h: parseFloat(r[3]), l: parseFloat(r[4]), v: parseFloat(r[5]) || 0 } });
+      var arr2 = null;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (attempt > 0) await new Promise(function (r) { setTimeout(r, 1000) });
+          await loadScriptVars('https://fund.eastmoney.com/pingzhongdata/' + encodeURIComponent(code) + '.js?v=' + (Date.now() % 1000000));
+          try { arr2 = window.Data_netWorthTrend } catch (e) { }
+          try { delete window.Data_netWorthTrend } catch (e) { }
+          if (arr2 && arr2.length) {
+            return arr2.slice(-n).map(function (p) { var y = parseFloat(p.y); return { d: ts2date(p.x), o: y, c: y, h: y, l: y, v: 0 } });
           }
-        }
-      } catch (e) { }
-      /* 备源：天天基金 fund.eastmoney.com pingzhongdata.js（场外净值，script tag 绕过 CORS） */
-      try {
-        await loadScriptVars('https://fund.eastmoney.com/pingzhongdata/' + encodeURIComponent(code) + '.js?v=' + (Date.now() % 1000000));
-        var arr2 = null;
-        try { arr2 = window.Data_netWorthTrend } catch (e) { }
-        try { delete window.Data_netWorthTrend } catch (e) { }
-        if (arr2 && arr2.length) {
-          return arr2.slice(-n).map(function (p) { var y = parseFloat(p.y); return { d: ts2date(p.x), o: y, c: y, h: y, l: y, v: 0 } });
-        }
-      } catch (e) { }
-      throw new Error('腾讯+天天基金 双源均不可用');
+        } catch (e) { }
+      }
+      throw new Error('天天基金不可用');
     }
     /* ===== 基金 F10 档案：概况 / 阶段涨幅 / 重仓持仓 / 分红 ===== */
     function fundApi(report, code) {
@@ -1725,11 +1706,10 @@
       return apiDC('RPT_EXECUTIVE_HOLD_DETAILS', '&filter=' + encodeURIComponent('(SECURITY_CODE="' + code6 + '")') + '&sortColumns=CHANGE_DATE&sortTypes=-1', 10);
     }
     async function fetchAnnouncements(code6, it) {
-      /* 东财 np-anotice-stock 开了 CORS（curl 验证 access-control-allow-origin: *），直接 fetchJSON 就行
-         Chrome ORB 只拦 script tag 方式（响应 Content-Type=text/plain 而非 javascript） */
+      /* 东财 np-anotice-stock CORS 预检被拒，改用 jsonp cb= 方式（curl 验证：cb=testCb 返回 testCb({...})） */
       var list = [];
       try {
-        var j = await fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=10&page_index=1&ann_type=A&client_source=web&stock_list=' + encodeURIComponent(code6), 8000);
+        var j = await jsonp('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=10&page_index=1&ann_type=A&client_source=web&stock_list=' + encodeURIComponent(code6), 'cb', 8000);
         if (j && j.data && j.data.list && j.data.list.length) {
           list = j.data.list.map(function (a) {
             return { title: a.title, date: (a.notice_date || '').slice(0, 10), type: (a.columns && a.columns[0] && a.columns[0].column_name) || '', code: a.art_code };
@@ -4805,11 +4785,11 @@
     var diagSummary = '';
     var DIAGS = [
       { n: '腾讯实时行情(A股/ETF/指数/金银ETF)', f: function () { return loadScriptVars('https://qt.gtimg.cn/q=sh600519,sh000001', 'gbk', 8000).then(function () { var v = null; try { v = window.v_sh600519 } catch (e) { } try { delete window.v_sh600519; delete window.v_sh000001 } catch (e) { } if (!v || v.indexOf('none_match') >= 0) throw new Error('响应异常'); return 'OK' }) } },
-      { n: '腾讯日K线', f: function () { return fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,3,qfq', 8000).then(function (j) { if (!j || !j.data || !j.data.sh600519) throw new Error('响应异常'); return 'OK' }) } },
+      { n: 'A股K线(ashareapi)', f: function () { return fetchJSON('https://api.ashareapi.com/v1/kline?code=sh600519&type=day&count=3', 8000).then(function (j) { if (!j || !j.ok || !j.data || !j.data.length) throw new Error('响应异常'); return 'OK' }) } },
       { n: '天天基金(净值/盘中估值)', f: function () { return fetchJSON('https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo?pageIndex=1&pageSize=1&plat=Android&appType=ttjj&product=EFund&version=6.4.4&deviceid=Wap&mobileKey=Wap&Fcodes=161725', 8000).then(function (j) { if (!j || !j.Datas) throw new Error('响应异常'); return 'OK' }) } },
       { n: '东财数据中心(基本面/宏观/筹码)', f: function () { return fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=1&pageNumber=1', 8000).then(function (j) { if (!j || !j.success) throw new Error('响应异常'); return 'OK' }) } },
-      { n: '东财公告(fetchJSON)', f: function () { return fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=1&page_index=1&ann_type=A&client_source=web&stock_list=600519', 6000).then(function (j) { if (!j || !j.data || !j.data.list) throw new Error('无数据'); return 'OK CORS allow-origin*' }) } },
-      { n: '腾讯K线主源', f: function () { return fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,5,qfq', 6000).then(function (j) { if (!j || !j.data || !j.data.sh600519) throw new Error('响应异常'); return 'OK ' + (j.data.sh600519.qfqday || []).length + '根' }) } },
+      { n: '东财公告(JSONP)', f: function () { return jsonp('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=1&page_index=1&ann_type=A&client_source=web&stock_list=600519', 'cb', 8000).then(function (j) { if (!j || !j.data || !j.data.list) throw new Error('无数据'); return 'OK' }) } },
+      { n: '基金K线(天天基金)', f: function () { return loadScriptVars('https://fund.eastmoney.com/pingzhongdata/161725.js?v=1', null, 8000).then(function () { var arr = null; try { arr = window.Data_netWorthTrend } catch (e) { } try { delete window.Data_netWorthTrend } catch (e) { } if (!arr || !arr.length) throw new Error('响应异常'); return 'OK' }) } },
       { n: '币安行情线(币圈)', f: function () { return fetchJSON('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT', 8000).then(function (j) { if (!j || !j.lastPrice) throw new Error('响应异常'); return 'OK' }) } },
       { n: 'Gate备用线(币圈)', f: function () { return fetchJSON('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=BTC_USDT', 8000).then(function (j) { if (!j || !j[0]) throw new Error('响应异常'); return 'OK' }) } },
       { n: '华尔街见闻快讯(新闻情绪)', f: function () { return fetchJSON('https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=global-channel&limit=2&accept=live', 8000).then(function (j) { if (!j || !j.data) throw new Error('响应异常'); return 'OK' }) } },
