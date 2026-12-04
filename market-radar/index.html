@@ -186,15 +186,15 @@
 
   #fc-rows { display:grid; gap:8px; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)) }
   .fc-card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius-md); padding:14px 16px; transition:border-color .1s }
+  .fc-prob { display:flex; gap:0; margin:10px 0; height:10px; border-radius:6px; overflow:hidden; background:rgba(148,163,184,.12) }
+  .fc-prob > div { height:100%; transition:width .4s ease; min-width:0 }
+  .fc-prob .po { background:linear-gradient(90deg, rgba(255,91,91,.85), rgba(255,91,91,.55)); border-right:1px solid rgba(0,0,0,.08) }
+  .fc-prob .pn { background:linear-gradient(90deg, rgba(148,163,184,.55), rgba(148,163,184,.3)); border-right:1px solid rgba(0,0,0,.08) }
+  .fc-prob .pd { background:linear-gradient(90deg, rgba(47,191,113,.55), rgba(47,191,113,.85)) }
   .fc-card:hover { border-color:var(--line-strong) }
   .fc-top { display:flex; align-items:center; gap:10px; margin-bottom:10px }
   .fc-name { font-weight:600; font-size:15px; flex:1 }
   .fc-meta { color:var(--tx2); font-size:11px; font-family:ui-monospace, monospace }
-  .fc-prob { display:flex; gap:6px; margin:10px 0 }
-  .fc-prob > div { flex:1; text-align:center; padding:10px 6px; border-radius:var(--radius-sm); font-size:13px; font-weight:600 }
-  .fc-prob .up-bg { background:var(--up-soft); color:var(--up) }
-  .fc-prob .flat-bg { background:rgba(148,163,184,.12); color:#94a3b8 }
-  .fc-prob .dn-bg { background:var(--dn-soft); color:var(--dn) }
   .fc-zones { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap }
   .fc-zone { flex:1; min-width:100px; padding:10px 12px; border-radius:var(--radius-sm); font-size:12px }
   .fc-sig { margin-top:8px; padding-top:10px; border-top:1px solid var(--line); color:var(--tx2); font-size:12px; line-height:1.7 }
@@ -455,8 +455,6 @@
     .rows { display:flex; flex-direction:column }
     .fc-zones { flex-direction:column }
     .fc-zone { min-width:auto }
-    .fc-prob { gap:4px }
-    .fc-prob > div { padding:7px 4px; font-size:11px }
     .fc-card { padding:12px 14px }
 
     .row { padding:9px 11px; gap:8px }
