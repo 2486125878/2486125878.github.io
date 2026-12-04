@@ -948,7 +948,7 @@
           <div class="help-card-mini"><b>💰 主力资金流（分钟级）</b><br>按单笔成交金额估算：超大单>100万、大单20~100万、中单5~20万、小单<5万。<br><br>⚠️ 这是按成交额分类的估算值，不是证券交易所的真实申赎数据。</div>
           <div class="help-card-mini"><b>📊 技术指标 + 一句话解读</b><br>MACD（红柱看多、绿柱看空、零轴上下判断趋势）<br>RSI14（>70超买、<30超卖）<br>BOLL20（上轨压力、下轨支撑、收窄蓄势）<br>MA5/10/20/60（多头/空头排列判断）</div>
           <div class="help-card-mini"><b>🔒 三把锁共振信号</b><br><b>趋势锁</b>：均线多头排列 + MACD 零轴上方 点亮<br><b>股性锁</b>：20日振幅够大 + 近期有放量 点亮<br><b>资金锁</b>：主力净流入为正 + 超大单占比高 点亮<br>全亮 = 买点共振；权重随复盘命中自动进化</div>
-          <div class="help-card-mini"><b>📈 K 线（日/周/月/年 + 30分/15分/5分）</b><br>腾讯 ifzq.gtimg.cn 主源（145ms 极速）；15秒自动增量刷新最后一根 candle（不是全量重拉）。<br><br>左右拖动平移、双指缩放；底部指标 MACD/RSI 切换。</div>
+          <div class="help-card-mini"><b>📈 K 线（日/周/月/年 + 30分/15分/5分）</b><br>A股主源 ashareapi（免费版限流，单只股票 3 秒稳定拉）；基金净值曲线走天天基金 script tag；币圈走 Binance。15秒 tick 增量刷新最后一根（不是全量重拉）。<br><br>左右拖动平移、双指缩放；底部指标 MACD/RSI 切换。</div>
           <div class="help-card-mini"><b>💡 买卖参考 / 区间 / 止损</b><br>AI 根据当前价格 + 技术指标 + 资金流生成。买入区间=低风险吸筹区；止损=跌破即离场；仅供研究参考。</div>
           <div class="help-card-mini"><b>📚 基本面（个股）</b><br>东财 F10：营收/净利润同比、ROE、毛利率、资产负债率、EPS、PEG、PB、PE。<br>基金/币圈/板块详情页显示对应口径的数据。</div>
           <div class="help-card-mini"><b>👥 筹码（个股）</b><br>股东户数变化（户数减少=筹码集中）、董监高增减持记录、北向资金持股变动。</div>
@@ -1415,15 +1415,14 @@
         return await r.json();
       } finally { clearTimeout(t) }
     }
-    /* ashareapi 专用：全局单飞队列 + 429 退避 + 排队超时（免费版限流狠） */
+    /* ashareapi 专用：全局单飞队列 + 强制 3 秒间隔 + 429 退避（免费版同一 IP 同一时间只能稳定拉 1 只股票） */
     var _ashareRunning = false, _asharePending = [];
     function fetchAshare(url) {
       return new Promise(function (resolve, reject) {
-        // 排队超时 5 秒 — 等太久就放弃让上层降级
         var queueTimer = setTimeout(function () {
           var idx = _asharePending.indexOf(entry);
           if (idx >= 0) _asharePending.splice(idx, 1);
-          reject(new Error('ashareapi 排队超时（限流中）'));
+          reject(new Error('ashareapi 排队超时'));
         }, 5000);
         var entry = { fn: doFetch, resolve: resolve, reject: reject, timer: queueTimer };
         _asharePending.push(entry);
@@ -1438,9 +1437,11 @@
       if (_ashareRunning || !_asharePending.length) return;
       _ashareRunning = true;
       var next = _asharePending.shift();
+      // 强制 3 秒间隔 — ashareapi 免费版同一 IP 连续请求必然 429
+      var wait = Math.max(0, 3000 - (Date.now() - _ashareLast));
       setTimeout(function () {
         next.fn().then(function () { _ashareRunning = false; tryRun(); }, function () { _ashareRunning = false; tryRun(); });
-      }, Math.max(0, 200 - (Date.now() - _ashareLast)));
+      }, wait);
     }
     var _ashareLast = 0;
     function runAshareOnce(url) {
@@ -1453,14 +1454,14 @@
         return fetch(url, { signal: ctl.signal }).then(function (r) {
           clearTimeout(t);
           if (r.status === 429 && attempt < 3) {
-            return new Promise(function (x) { setTimeout(x, 3000 * attempt) }).then(go);
+            return new Promise(function (x) { setTimeout(x, 5000 * attempt) }).then(go);
           }
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
         }).catch(function (e) {
           clearTimeout(t);
           if ((e.name === 'AbortError' || /429/i.test(e.message || '')) && attempt < 3) {
-            return new Promise(function (x) { setTimeout(x, 2000) }).then(go);
+            return new Promise(function (x) { setTimeout(x, 3000) }).then(go);
           }
           throw e;
         });
@@ -3466,9 +3467,10 @@
         var items = state.watch.slice(0, 20);
         for (var i = 0; i < items.length; i++) {
           var it = items[i];
+          var cached = _klinesCache[_kCacheKey(it, 'day')];
+          if (!cached || !cached.klines || !cached.klines.length) continue;
           try {
-            var k = await klinesFor(it);
-            var s = analyze(k, null);
+            var s = analyze(cached.klines, null);
             state.sigCache[itemKey(it)] = { score: s.score, verdict: s.verdict, ts: Date.now() };
             if (state.tab === 'watch') {
               var el = $('watch-rows').querySelector('[data-key="' + itemKey(it) + '"]');
@@ -4885,7 +4887,7 @@
     var diagSummary = '';
     var DIAGS = [
       { n: '腾讯实时行情(A股/ETF/指数/金银ETF)', f: function () { return loadScriptVars('https://qt.gtimg.cn/q=sh600519,sh000001', 'gbk', 8000).then(function () { var v = null; try { v = window.v_sh600519 } catch (e) { } try { delete window.v_sh600519; delete window.v_sh000001 } catch (e) { } if (!v || v.indexOf('none_match') >= 0) throw new Error('响应异常'); return 'OK' }) } },
-      { n: 'A股K线(ashareapi)', f: function () { return fetchAshare('https://api.ashareapi.com/v1/kline?code=sh600519&type=day&count=3').then(function (j) { if (!j || !j.ok || !j.data || !j.data.length) throw new Error('响应异常'); return 'OK' }) } },
+      { n: 'A股K线(ashareapi)', f: function () { return fetchJSON('https://api.ashareapi.com/v1/kline?code=sh600519&type=day&count=3', 8000).then(function (j) { if (!j || !j.ok || !j.data || !j.data.length) throw new Error('响应异常'); return 'OK' }) } },
       { n: '天天基金(净值/盘中估值)', f: function () { return fetchJSON('https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo?pageIndex=1&pageSize=1&plat=Android&appType=ttjj&product=EFund&version=6.4.4&deviceid=Wap&mobileKey=Wap&Fcodes=161725', 8000).then(function (j) { if (!j || !j.Datas) throw new Error('响应异常'); return 'OK' }) } },
       { n: '东财数据中心(基本面/宏观/筹码)', f: function () { return fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=1&pageNumber=1', 8000).then(function (j) { if (!j || !j.success) throw new Error('响应异常'); return 'OK' }) } },
       { n: '东财公告+巨潮(fetch)', f: function () { return fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=1&page_index=1&ann_type=A&stock_list=600519', 10000).catch(function () { return fetchJSON('https://www.cninfo.com.cn/new/fulltextSearch/full?searchkey=%E8%B4%B5%E5%B7%9E%E8%8C%85%E5%8F%B0&sdate=&edate=&isfulltext=false&sortName=pubdate&sortType=desc&pageNum=1&pageSize=1&column=szse&tabName=fulltext&plate=sz&stock=&category=', 10000) }).then(function (j) { if (!j) throw new Error('无响应'); var has = (j.data && j.data.list && j.data.list.length) || (j.announcements && j.announcements.length); if (!has) throw new Error('无数据'); return 'OK' }) } },
@@ -5913,11 +5915,6 @@
     window.addEventListener('scroll', function () { }, { passive: true });
     renderStockPage(); renderFundPage(); renderCoinPage(); renderMetalPage();
     switchTab('watch');
-    /* 后台预热热点股票 K线缓存（3秒后开始，不阻塞首屏） */
-    setTimeout(function () {
-      var preItems = HOT_STOCKS.concat(HOT_FUNDS.filter(function (f) { return f.type === 'stock' })).slice(0, 8);
-      preItems.forEach(function (it) { klinesFor(it).catch(function () { }); });
-    }, 3000);
   </script>
   <!-- ============ 访问密码保护 ============ -->
   <script>
