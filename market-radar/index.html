@@ -1505,10 +1505,19 @@
         return out;
       } finally { qtBusy-- }
     }
-    /* A股K线：东财 push2 主源 + 腾讯 ifzq 备源，支持 day/week/month/year + 5/15/30/60 分钟 */
+    /* A股K线：ashareapi 免费端点主源（12ms，无CORS）+ 腾讯 ifzq script tag 备源 */
     async function stockKlines(code, n, period) {
-      /* 彻底砍掉东财 push2his（HTTP 000 挂了 + 浏览器 CORS 双杀），只用腾讯 ifzq */
       n = n || 320; period = period || 'day';
+      /* 主源：ashareapi.com —— 免费、无CORS、12ms、数据全 */
+      try {
+        var asharePeriod = ({ 'day': 'day', 'week': 'week', 'month': 'month', '5m': 'minute', '15m': 'minute', '30m': 'minute', '60m': 'minute' })[period] || 'day';
+        var cnt = Math.min(n, 100); /* 免费版单次最多 100 */
+        var r = await fetchJSON('https://api.ashareapi.com/v1/kline?code=' + code + '&type=' + asharePeriod + '&count=' + cnt, 6000);
+        if (r && r.ok && Array.isArray(r.data) && r.data.length) {
+          return r.data.map(function (x) { return { d: x.date, o: parseFloat(x.open), c: parseFloat(x.last), h: parseFloat(x.high), l: parseFloat(x.low), v: parseFloat(x.volume) || 0 } });
+        }
+      } catch (e) { }
+      /* 备源：腾讯 ifzq fetch（可能 CORS 被拦，但有时候能通） */
       var periodFb = period === 'year' ? 'month' : (['5m','15m','30m','60m','day', 'week', 'month'].indexOf(period) >= 0 ? period : 'day');
       try {
         var j = await fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=' + encodeURIComponent(code) + ',' + periodFb + ',,,' + n + ',qfq', 8000);
@@ -1520,17 +1529,7 @@
           }
         }
       } catch (e) { }
-      /* 最后备：东财 push2his（虽然 curl 是 000，但浏览器走 IPv6 可能能通，3 秒短超时试一次） */
-      try {
-        var code6 = code.replace(/^(sh|sz|bj)/i, '');
-        var mkt = /^sh/i.test(code) ? '1' : '0';
-        var kltMap = { '5m': '5', '15m': '15', '30m': '30', '60m': '60', 'day': '101', 'week': '102', 'month': '103' };
-        var j2 = await fetchJSON('https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=' + mkt + '.' + code6 + '&fields1=f1,f2,f3,f4,f5&fields2=f51,f52,f53,f54,f55,f56,f57&klt=' + kltMap[periodFb] + '&fqt=1&lmt=' + Math.min(n, 1023), 3000);
-        if (j2 && j2.data && j2.data.klines) {
-          return j2.data.klines.map(function (s) { var p = String(s).split(','); return { d: p[0], o: +p[1], c: +p[2], h: +p[3], l: +p[4], v: +p[5] || 0 } });
-        }
-      } catch (e) { }
-      throw new Error('腾讯+东财 K线均不可用');
+      throw new Error('K线数据源均不可用');
     }
     /* 场外基金实时估值 —— 直接外链跳转（天天基金 fundgz.1234567.com.cn 反爬 + fund.eastmoney.com CORS 全灭，
        自写持仓加权估算不准容易翻车。fundmobapi.eastmoney.com 有 GSZ 字段但场外基金永远是 null。
@@ -1561,6 +1560,8 @@
       else if (hasGz) { q.price = parseFloat(d.GSZ); q.pct = parseFloat(d.GSZZL); q.label = '盘中估值'; q.time = d.GZTIME || '' }
       else { q.price = q.nav; q.pct = q.navPct; q.label = '昨日净值'; q.time = q.pdate }
       if (!q.pct && q.nav && q.price) q.pct = (q.price / q.nav - 1) * 100;
+      /* 所有基金都给天天基金外链（场外估值接口全封死，自己算不准） */
+      q.extUrl = fundExtUrl(d.FCODE, d.SHORTNAME);
       return q;
     }
     /* 基金K线：腾讯 ifzq 升主源 + fund.eastmoney.com 脚本备源（彻底砍 push2his） */
