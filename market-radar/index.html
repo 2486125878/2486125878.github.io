@@ -271,6 +271,49 @@
   .kb-tip { padding:10px 24px; color:var(--tx2); font-size:11px; text-align:center; background:var(--bg-elev); border-top:1px solid var(--line) }
 
   .d-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; margin-top:10px }
+
+  /* === 复盘回测 · 分标的表现卡片 === */
+  #rv-byitem { display:grid; gap:8px; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); margin-top:8px }
+  .rv-item { background:var(--card); border:1px solid var(--line); border-radius:var(--radius-md); padding:12px 14px; transition:border-color .12s }
+  .rv-item:hover { border-color:var(--line-strong) }
+  .rv-item-top { display:flex; align-items:center; gap:10px; margin-bottom:8px }
+  .rv-item-top .rv-name { font-size:14px; font-weight:600; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .rv-item-bar { height:4px; background:rgba(148,163,184,.15); border-radius:2px; overflow:hidden; margin-bottom:8px }
+  .rv-item-fill { height:100%; background:linear-gradient(90deg, var(--ac), rgba(79,140,255,.5)); transition:width .4s ease; border-radius:2px }
+  .rv-item-stats { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--tx2) }
+  .rv-item-stats b { color:var(--tx); font-weight:600 }
+  .rv-item-stats .sep { opacity:.5 }
+
+  /* === 复盘回测 · 推演明细 === */
+  #rv-list { display:flex; flex-direction:column; gap:6px; margin-top:8px }
+  .rv-log { display:grid; grid-template-columns:1fr auto; align-items:center; gap:12px; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-md); transition:border-color .12s }
+  .rv-log:hover { border-color:var(--line-strong) }
+  .rv-log-pending { opacity:.72; border-style:dashed }
+  .rv-log-left { min-width:0 }
+  .rv-log-left .rv-name { font-size:13px; font-weight:600; color:var(--tx); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .rv-sub { font-size:11px; color:var(--tx2); margin-top:2px; font-family:ui-monospace, monospace }
+  .rv-log-mid { display:flex; justify-content:center }
+  .rv-log-right { text-align:right; display:flex; flex-direction:column; gap:3px; align-items:flex-end }
+
+  /* 通用徽章 */
+  .rv-badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:600; letter-spacing:.3px; white-space:nowrap }
+  .rv-badge.up, .rv-badge.good { background:rgba(255,91,91,.15); color:#ff5b5b; border:1px solid rgba(255,91,91,.3) }
+  .rv-badge.dn, .rv-badge.bad { background:rgba(47,191,113,.15); color:#2fbf71; border:1px solid rgba(47,191,113,.3) }
+  .rv-badge.flat { background:rgba(148,163,184,.15); color:#94a3b8; border:1px solid rgba(148,163,184,.25) }
+  .rv-badge.draft { background:rgba(251,191,36,.15); color:#fbbf24; border:1px solid rgba(251,191,36,.3) }
+
+  /* 分标的卡片徽章 */
+  .rv-badge.good { background:rgba(255,91,91,.12); color:#ff5b5b; border:1px solid rgba(255,91,91,.35) }
+  .rv-badge.mid { background:rgba(148,163,184,.12); color:#cbd5e1; border:1px solid rgba(148,163,184,.3) }
+  .rv-badge.bad { background:rgba(47,191,113,.12); color:#2fbf71; border:1px solid rgba(47,191,113,.35) }
+
+  /* 移动端复盘回测 */
+  @media (max-width: 860px) {
+    #rv-byitem { grid-template-columns: 1fr }
+    .rv-log { grid-template-columns: 1fr; gap:6px }
+    .rv-log-right { align-items:flex-start; text-align:left; flex-direction:row; flex-wrap:wrap; gap:6px }
+    .rv-log-right .rv-sub { width:100% }
+  }
   .d-cell { background:var(--card); border:1px solid var(--line); border-radius:var(--radius-sm); padding:12px 14px }
   .d-cell .lbl { color:var(--tx2); font-size:11px; text-transform:uppercase; letter-spacing:.05em; font-weight:600 }
   .d-cell .val { font-size:16px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums }
@@ -5455,13 +5498,47 @@
       var items = Object.keys(by).map(function (c) { return by[c] }).sort(function (a, b) { return b.done - a.done });
       $('rv-byitem').innerHTML = items.length ? items.map(function (b) {
         var dr = b.done ? b.dir / b.done * 100 : null;
-        return '<div class="alert-item"><span>' + esc(b.name) + ' <span class="row-sub">样本 ' + b.n + ' · 已回填 ' + b.done + '</span></span><span class="' + (dr == null ? 'flat' : dr >= 50 ? 'up' : 'dn') + '">方向 ' + (dr == null ? '--' : dr.toFixed(0) + '%') + '</span></div>';
+        var zr = b.done ? b.zone / b.done * 100 : null;
+        var fill = b.n ? b.done / b.n * 100 : 0;
+        var score = b.done ? (dr || 50) * 0.5 + (zr || 50) * 0.5 : 0;
+        return '<div class="rv-item">'
+          + '<div class="rv-item-top">'
+          + '<span class="rv-name">' + esc(b.name) + '</span>'
+          + '<span class="rv-badge ' + (score >= 60 ? 'good' : score >= 45 ? 'mid' : 'bad') + '">' + (b.done ? score.toFixed(0) + '分' : '新样本') + '</span>'
+          + '</div>'
+          + '<div class="rv-item-bar" title="已回填 ' + b.done + '/' + b.n + '"><div class="rv-item-fill" style="width:' + fill + '%"></div></div>'
+          + '<div class="rv-item-stats">'
+          + '<span><b>' + b.n + '</b>总</span>'
+          + '<span class="sep">·</span>'
+          + '<span class="' + (b.done ? (dr >= 50 ? 'up' : 'dn') : 'flat') + '">方向 <b>' + (dr == null ? '--' : dr.toFixed(0) + '%') + '</b></span>'
+          + '<span class="sep">·</span>'
+          + '<span class="' + (b.done ? (zr >= 50 ? 'up' : 'dn') : 'flat') + '">区间 <b>' + (zr == null ? '--' : zr.toFixed(0) + '%') + '</b></span>'
+          + '</div></div>';
       }).join('') : '<div class="empty">暂无记录，推演后自动留存</div>';
       var recent = arr.slice(-50).reverse();
       $('rv-list').innerHTML = recent.length ? recent.map(function (s) {
-        var domTxt = { bull: '🔴乐观', bear: '🟢悲观', neutral: '⚪中性' }[s.dom] || '--';
-        var tag = s.status === 'pending' ? '<span class="flat">待次日回填</span>' : (s.hitDir ? '<span class="up">✓ 方向对</span>' : '<span class="dn">✗ 方向错</span>') + (s.hitZone ? ' <span class="up">区间内</span>' : (s.hitZone === false ? ' <span class="dn">区间外</span>' : ''));
-        return '<div class="alert-item"><span>' + esc(s.name) + ' <span class="row-sub">' + s.date + ' · ' + domTxt + ' 预判</span><br><span style="font-size:11px;color:var(--tx2)">推演价 ' + fmtN(s.price) + (s.actualPrice != null ? ' · 实际 ' + fmtN(s.actualPrice) + '（' + fmtPct(s.actualPct) + '）' : '') + '</span></span><span style="text-align:right">' + tag + '</span></div>';
+        var domTxt = { bull: '🔴 乐观', bear: '🟢 悲观', neutral: '⚪ 中性' }[s.dom] || '--';
+        var domCol = { bull: 'up', bear: 'dn', neutral: 'flat' }[s.dom] || 'flat';
+        var isDone = s.status === 'done';
+        var hitBadge = isDone
+          ? (s.hitDir ? '<span class="rv-badge good">✓ 方向</span>' : '<span class="rv-badge bad">✗ 方向</span>')
+            + (s.hitZone ? ' <span class="rv-badge good">✓ 区间</span>' : (s.hitZone === false ? ' <span class="rv-badge bad">✗ 区间</span>' : ''))
+          : '<span class="rv-badge draft">⏳ 待回填</span>';
+        var actualLine = isDone && s.actualPrice != null
+          ? '<div class="rv-sub">' + fmtN(s.price) + ' → <b class="' + (s.actualPct >= 0 ? 'up' : 'dn') + '">' + fmtN(s.actualPrice) + '</b> <span class="flat">(' + fmtPct(s.actualPct) + ')</span></div>'
+          : '<div class="rv-sub">' + fmtN(s.price) + ' <span class="flat">（推演价）</span></div>';
+        return '<div class="rv-log ' + (isDone ? '' : 'rv-log-pending') + '">'
+          + '<div class="rv-log-left">'
+          + '<div class="rv-name">' + esc(s.name) + '</div>'
+          + '<div class="rv-sub">' + s.date + '</div>'
+          + '</div>'
+          + '<div class="rv-log-mid">'
+          + '<span class="rv-badge ' + domCol + '">' + domTxt + '</span>'
+          + '</div>'
+          + '<div class="rv-log-right">'
+          + '<div>' + hitBadge + '</div>'
+          + actualLine
+          + '</div></div>';
       }).join('') : '<div class="empty">暂无推演明细</div>';
       var d = new Date(); $('rv-ts').textContent = '更新 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     }
