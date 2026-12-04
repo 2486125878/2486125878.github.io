@@ -477,8 +477,30 @@
 
     .note { font-size:11px; padding:10px 12px; line-height:1.7 }
     .sec-title { font-size:11px; margin:16px 2px 8px; letter-spacing:.1em }
-    .tabbar button .ico { font-size:18px }
-    .tabbar button { font-size:10px; padding:4px 0 }
+
+    /* === K 线 Canvas 移动端自适应 === */
+    #d-chart { height:200px; margin:10px 0 6px; border-radius:10px; overflow:hidden }
+    #kbig { position:fixed !important; inset:0 !important; display:none !important; flex-direction:column !important; z-index:50 !important; background:var(--bg) !important }
+    #kbig.on { display:flex !important }
+    #kbig .kb-head { flex-shrink:0; padding:10px 14px; gap:6px }
+    #kbig .kb-head .kb-title .n { font-size:14px }
+    #kbig .kb-head .kb-period button { padding:4px 8px; font-size:11px }
+    #kbig canvas { flex:1; min-height:0; width:100%; display:block }
+    .kb-locks { flex-shrink:0; padding:10px 14px; overflow-x:auto; flex-wrap:wrap }
+
+    /* === 详情页移动端 === */
+    .d-body { padding:12px 10px; overflow-x:hidden }
+    .d-body .sig-card { padding:12px 10px }
+    .d-head { padding:10px 12px; gap:8px }
+    .d-head .p { font-size:20px }
+    .d-head .pct { font-size:13px }
+
+    /* === 防止横向溢出 === */
+    .d-body, #detail, #kbig, .kb-head, .sig-card, .row-sub { overflow-x:hidden; max-width:100vw; box-sizing:border-box }
+    canvas { max-width:100%; height:auto }
+
+    /* === OHLC/MA 顶部信息移动端缩小 === */
+    #kbig .kb-head .kb-title .c { font-size:10px }
   }
 
   @media (min-width: 861px) {
@@ -3744,7 +3766,7 @@
     function drawChart(cv, k, sig) {
       if (!cv || !k || !k.length) return;
       var dpr = window.devicePixelRatio || 1;
-      var h = cv.clientHeight || 240, w = cv.clientWidth || 320;
+      var h = Math.max(160, cv.clientHeight || 220), w = Math.max(200, cv.clientWidth || 300);
       cv.width = w * dpr; cv.height = h * dpr;
       var ctx = cv.getContext('2d');
       ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
@@ -3898,7 +3920,9 @@
     function renderKB() {
       var cv = $('kb-chart'); if (!cv || !kb.k.length) return;
       var dpr = window.devicePixelRatio || 1;
-      var h = cv.clientHeight || 400, w = cv.clientWidth || window.innerWidth;
+      var vv = window.visualViewport;
+      var h = Math.max(260, cv.clientHeight || (vv ? vv.height * 0.65 : window.innerHeight * 0.6));
+      var w = Math.max(240, cv.clientWidth || (vv ? vv.width : window.innerWidth));
       cv.width = w * dpr; cv.height = h * dpr; var ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
 
       var PAD = { l: 58, r: 56, t: 44, b: 30 };  /* 左轴宽增到 58，顶增到 44 避开 kb-head */
@@ -4059,7 +4083,21 @@
       el.addEventListener('wheel', function (e) { e.preventDefault(); var N = kb.k.length; kb.visible = Math.max(20, Math.min(120, kb.visible + (e.deltaY > 0 ? 5 : -5))); renderKB() }, { passive: false });
     })();
     function closeKBig() { $('kbig').classList.remove('on') }
-    window.addEventListener('resize', function () { if ($('kbig').classList.contains('on')) renderKB() });
+    window.addEventListener('resize', function () {
+      if ($('kbig').classList.contains('on')) renderKB();
+      var dc = $('d-chart'); if (dc && dc.clientWidth > 0 && dc.clientHeight > 0 && kb.k.length) drawChart(dc, kb.k, null);
+    });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () {
+        if ($('kbig').classList.contains('on')) renderKB();
+        var dc = $('d-chart'); if (dc && dc.clientWidth > 0 && dc.clientHeight > 0 && kb.k.length) drawChart(dc, kb.k, null);
+      }, 200);
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', function () {
+        if ($('kbig').classList.contains('on')) renderKB();
+      });
+    }
     $('kb-back').addEventListener('click', closeKBig);
     Array.prototype.forEach.call(document.querySelectorAll('#kb-period button'), function (b) { b.addEventListener('click', function () { loadKB(b.getAttribute('data-p')) }) });
 
