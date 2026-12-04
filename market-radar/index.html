@@ -1660,32 +1660,41 @@
     /* A股K线：ashareapi 全局限速队列 + 429 退避（腾讯 ifzq 2026-12 WAF 彻底封死） */
     async function stockKlines(code, n, period) {
       n = n || 320; period = period || 'day';
-      /* 腾讯 web.ifzq.gtimg.cn —— ACAO:* 浏览器直拉无压力，并发无限制，支持日/周/月 + 前复权/后复权
-         dupii.com 也用这个。ashareapi 免费版同一IP只能稳定拉1只，彻底撤了 */
+      /* 三层容错：腾讯ifzq fetch → 腾讯proxy fetch → 新浪money.finance JSONP */
       var pMap = { 'day': 'day', 'week': 'week', 'month': 'month', '5m': '5', '15m': '15', '30m': '30', '60m': '60' };
       var tm = pMap[period] || 'day';
-      try {
-        var r = await fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=' + code + ',' + tm + ',,,' + n + ',qfq', 10000);
-        if (!r || !r.data) throw new Error('腾讯K线无数据');
-        var d = r.data[code]; if (!d) throw new Error('腾讯K线无代码 ' + code);
+      /* 新浪 scale 映射（数字越大周期越长，和腾讯相反） */
+      var sinaScale = ({ 'day': 240, 'week': 120, 'month': 60, '60m': 30, '30m': 15, '15m': 5, '5m': 1 })[period] || 240;
+      function parseIfzq(j) {
+        if (!j || !j.data) throw new Error('腾讯K线无数据');
+        var d = j.data[code]; if (!d) throw new Error('腾讯K线无代码 ' + code);
         var key = (period === 'day' || period === 'week' || period === 'month') ? 'qfq' + tm : tm;
-        if (!Array.isArray(d[key])) throw new Error('腾讯K线周期 ' + period + ' 不存在');
-        /* 字段顺序: [date, open, close, high, low, volume] */
+        if (!Array.isArray(d[key]) || !d[key].length) throw new Error('腾讯K线空数组');
         return d[key].map(function (row) {
           return { d: row[0], o: parseFloat(row[1]), c: parseFloat(row[2]), h: parseFloat(row[3]), l: parseFloat(row[4]), v: parseFloat(row[5]) || 0 };
         });
-      } catch (e) {
-        /* 失败再试试 proxy.finance.qq.com 官方代理（腾讯自己的备用入口） */
-        try {
-          var r2 = await fetchJSON('https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=' + code + ',' + tm + ',,,' + n + ',qfq', 10000);
-          if (!r2 || !r2.data) throw new Error('proxy也挂');
-          var d2 = r2.data[code]; if (!d2) throw new Error('proxy无代码');
-          var key2 = (period === 'day' || period === 'week' || period === 'month') ? 'qfq' + tm : tm;
-          return d2[key2].map(function (row) {
-            return { d: row[0], o: parseFloat(row[1]), c: parseFloat(row[2]), h: parseFloat(row[3]), l: parseFloat(row[4]), v: parseFloat(row[5]) || 0 };
-          });
-        } catch (e2) { throw e }
       }
+      /* 备源3: 新浪 money.finance.sina.com.cn —— JSONP script tag 绕 CORS，ACAO 虽无但 jsonp 能调 */
+      function parseSina(j) {
+        if (!Array.isArray(j) || !j.length) throw new Error('新浪K线空');
+        return j.map(function (x) {
+          return { d: x.day, o: parseFloat(x.open), c: parseFloat(x.close), h: parseFloat(x.high), l: parseFloat(x.low), v: parseFloat(x.volume) || 0 };
+        });
+      }
+      var lastErr = null;
+      /* 主源1 */
+      try { return parseIfzq(await fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=' + code + ',' + tm + ',,,' + n + ',qfq', 10000)) }
+      catch (e) { lastErr = e }
+      /* 备源2 */
+      try { return parseIfzq(await fetchJSON('https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=' + code + ',' + tm + ',,,' + n + ',qfq', 10000)) }
+      catch (e) { lastErr = e }
+      /* 备源3 新浪 JSONP */
+      try {
+        var url = 'https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=' + code + '&scale=' + sinaScale + '&ma=no&datalen=' + n;
+        var sina = await jsonp(url, 'cb', 10000);
+        return parseSina(sina);
+      } catch (e) { lastErr = e }
+      throw lastErr || new Error('所有K线源都挂了');
     }
     /* 场外基金实时估值 —— 直接外链跳转（天天基金 fundgz.1234567.com.cn 反爬 + fund.eastmoney.com CORS 全灭，
        自写持仓加权估算不准容易翻车。fundmobapi.eastmoney.com 有 GSZ 字段但场外基金永远是 null。
