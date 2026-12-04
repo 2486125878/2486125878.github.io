@@ -243,8 +243,8 @@
   .sheet-grid button .ico { font-size:22px }
 
   /* 浮层 */
-  #detail, #kbig, #diag, #apihz-panel, #theme-panel, #cfg-panel, #recap-panel { position:fixed; inset:0; background:var(--bg); z-index:50; display:none; flex-direction:column; animation:slideUp .2s ease }
-  #detail.on, #kbig.on, #diag.on, #apihz-panel.on, #theme-panel.on, #cfg-panel.on, #recap-panel.on { display:flex }
+  #detail, #kbig, #diag, #theme-panel, #cfg-panel, #recap-panel { position:fixed; inset:0; background:var(--bg); z-index:50; display:none; flex-direction:column; animation:slideUp .2s ease }
+  #detail.on, #kbig.on, #diag.on, #theme-panel.on, #cfg-panel.on, #recap-panel.on { display:flex }
   @keyframes slideUp { from{transform:translateY(10px); opacity:0} to{transform:none; opacity:1} }
 
   .d-head { display:flex; align-items:center; gap:10px; padding:14px 24px; border-bottom:1px solid var(--line); background:var(--bg) }
@@ -672,7 +672,6 @@
     <div class="tb-info"><span class="tb-info-dot"></span>实时行情</div>
     <div id="clock" style="font-family:ui-monospace,monospace;color:var(--tx2);font-size:12px">--:--:--</div>
     <button class="tb-btn" id="diag-btn" title="自检">🔧</button>
-    <button class="tb-btn" id="apihz-btn" title="apihz配置">⚙️</button>
     <button class="tb-btn" id="cfg-btn" title="同步">☁️</button>
     <button class="tb-btn" id="theme-btn" title="主题">🎨</button>
   </div>
@@ -1212,39 +1211,6 @@
     </div>
   </div>
 
-  <div id="apihz-panel">
-    <div class="d-head">
-      <button class="d-back" id="apihz-close">‹ 返回</button>
-      <div class="d-title">
-        <div class="n">⚙️ apihz 接口盒子配置</div>
-        <div class="c">上金所延时行情 / 动态股票列表 · 本地 localStorage 保存 · 不提交到 GitHub</div>
-      </div>
-    </div>
-    <div class="d-body">
-      <div class="note" style="margin-bottom:10px">
-        <b>使用步骤：</b><br>
-        1. 打开 <a href="https://www.apihz.cn" target="_blank" rel="noopener">www.apihz.cn</a> 注册（免费）<br>
-        2. 登录 → 点头像 → <b>个人资料</b> → 拿「开发者ID」和「通讯秘钥」<br>
-        3. 贴到下面两个框 → 保存。免费 10次/分钟，100% 够用。<br><br>
-        <b>为什么不直接写死？</b>GitHub Pages 是公开仓库，任何人 view-source 都能看到你的密钥。存在 localStorage 只在你这台浏览器有效，源码永远留空。
-      </div>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
-        <label style="font-size:13px;color:var(--tx2)">开发者ID（纯数字）</label>
-        <input id="apihz-id-input" type="text" placeholder="例如 10024392" autocomplete="off"
-          style="background:var(--bg2);border:1px solid var(--bd);color:var(--tx);padding:8px 12px;border-radius:8px;font-family:ui-monospace,monospace">
-        <label style="font-size:13px;color:var(--tx2)">开发者KEY（字母数字混合）</label>
-        <input id="apihz-key-input" type="text" placeholder="例如 30f7e42c...dc4ca" autocomplete="off"
-          style="background:var(--bg2);border:1px solid var(--bd);color:var(--tx);padding:8px 12px;border-radius:8px;font-family:ui-monospace,monospace">
-      </div>
-      <div class="mini-btns">
-        <button class="btn btn-primary" id="apihz-save">💾 保存并测试</button>
-        <button class="btn" id="apihz-clear">🗑️ 清除</button>
-        <button class="btn" id="apihz-test">🔗 单独测试</button>
-      </div>
-      <div id="apihz-result" class="note" style="margin-top:10px;display:none"></div>
-    </div>
-  </div>
-
   <div id="theme-panel" data-inspector-id="html:1c397fa9:243">
     <div class="d-head" data-inspector-id="html:1c397fa9:244">
       <button class="d-back" id="theme-close" data-inspector-id="html:1c397fa9:245">‹ 返回</button>
@@ -1694,14 +1660,32 @@
     /* A股K线：ashareapi 全局限速队列 + 429 退避（腾讯 ifzq 2026-12 WAF 彻底封死） */
     async function stockKlines(code, n, period) {
       n = n || 320; period = period || 'day';
-      var asharePeriod = ({ 'day': 'day', 'week': 'week', 'month': 'month', '5m': 'minute', '15m': 'minute', '30m': 'minute', '60m': 'minute' })[period] || 'day';
-      var cnt = Math.min(n, 100);
-      var url = 'https://api.ashareapi.com/v1/kline?code=' + code + '&type=' + asharePeriod + '&count=' + cnt;
-      var r = await fetchAshare(url);
-      if (r && r.ok && Array.isArray(r.data) && r.data.length) {
-        return r.data.map(function (x) { return { d: x.date, o: parseFloat(x.open), c: parseFloat(x.last), h: parseFloat(x.high), l: parseFloat(x.low), v: parseFloat(x.volume) || 0 } });
+      /* 腾讯 web.ifzq.gtimg.cn —— ACAO:* 浏览器直拉无压力，并发无限制，支持日/周/月 + 前复权/后复权
+         dupii.com 也用这个。ashareapi 免费版同一IP只能稳定拉1只，彻底撤了 */
+      var pMap = { 'day': 'day', 'week': 'week', 'month': 'month', '5m': '5', '15m': '15', '30m': '30', '60m': '60' };
+      var tm = pMap[period] || 'day';
+      try {
+        var r = await fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=' + code + ',' + tm + ',,,' + n + ',qfq', 10000);
+        if (!r || !r.data) throw new Error('腾讯K线无数据');
+        var d = r.data[code]; if (!d) throw new Error('腾讯K线无代码 ' + code);
+        var key = (period === 'day' || period === 'week' || period === 'month') ? 'qfq' + tm : tm;
+        if (!Array.isArray(d[key])) throw new Error('腾讯K线周期 ' + period + ' 不存在');
+        /* 字段顺序: [date, open, close, high, low, volume] */
+        return d[key].map(function (row) {
+          return { d: row[0], o: parseFloat(row[1]), c: parseFloat(row[2]), h: parseFloat(row[3]), l: parseFloat(row[4]), v: parseFloat(row[5]) || 0 };
+        });
+      } catch (e) {
+        /* 失败再试试 proxy.finance.qq.com 官方代理（腾讯自己的备用入口） */
+        try {
+          var r2 = await fetchJSON('https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get?param=' + code + ',' + tm + ',,,' + n + ',qfq', 10000);
+          if (!r2 || !r2.data) throw new Error('proxy也挂');
+          var d2 = r2.data[code]; if (!d2) throw new Error('proxy无代码');
+          var key2 = (period === 'day' || period === 'week' || period === 'month') ? 'qfq' + tm : tm;
+          return d2[key2].map(function (row) {
+            return { d: row[0], o: parseFloat(row[1]), c: parseFloat(row[2]), h: parseFloat(row[3]), l: parseFloat(row[4]), v: parseFloat(row[5]) || 0 };
+          });
+        } catch (e2) { throw e }
       }
-      throw new Error('K线数据源不可用');
     }
     /* 场外基金实时估值 —— 直接外链跳转（天天基金 fundgz.1234567.com.cn 反爬 + fund.eastmoney.com CORS 全灭，
        自写持仓加权估算不准容易翻车。fundmobapi.eastmoney.com 有 GSZ 字段但场外基金永远是 null。
@@ -5020,7 +5004,7 @@
     var diagSummary = '';
     var DIAGS = [
       { n: '腾讯实时行情(A股/ETF/指数/金银ETF)', f: function () { return loadScriptVars('https://qt.gtimg.cn/q=sh600519,sh000001', 'gbk', 8000).then(function () { var v = null; try { v = window.v_sh600519 } catch (e) { } try { delete window.v_sh600519; delete window.v_sh000001 } catch (e) { } if (!v || v.indexOf('none_match') >= 0) throw new Error('响应异常'); return 'OK' }) } },
-      { n: 'A股K线(ashareapi)', f: function () { return fetchJSON('https://api.ashareapi.com/v1/kline?code=sh600519&type=day&count=3', 8000).then(function (j) { if (!j || !j.ok || !j.data || !j.data.length) throw new Error('响应异常'); return 'OK' }) } },
+      { n: 'A股K线(腾讯ifzq)', f: function () { return fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,3,qfq', 8000).then(function (j) { if (!j || !j.data || !j.data.sh600519) throw new Error('响应异常'); return 'OK (' + j.data.sh600519.qfqday.length + '根)' }) } },
       { n: '天天基金(净值/盘中估值)', f: function () { return fetchJSON('https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo?pageIndex=1&pageSize=1&plat=Android&appType=ttjj&product=EFund&version=6.4.4&deviceid=Wap&mobileKey=Wap&Fcodes=161725', 8000).then(function (j) { if (!j || !j.Datas) throw new Error('响应异常'); return 'OK' }) } },
       { n: '东财数据中心(基本面/宏观/筹码)', f: function () { return fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=1&pageNumber=1', 8000).then(function (j) { if (!j || !j.success) throw new Error('响应异常'); return 'OK' }) } },
       { n: '东财公告+巨潮(fetch)', f: function () { return fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=1&page_index=1&ann_type=A&stock_list=600519', 10000).catch(function () { return fetchJSON('https://www.cninfo.com.cn/new/fulltextSearch/full?searchkey=%E8%B4%B5%E5%B7%9E%E8%8C%85%E5%8F%B0&sdate=&edate=&isfulltext=false&sortName=pubdate&sortType=desc&pageNum=1&pageSize=1&column=szse&tabName=fulltext&plate=sz&stock=&category=', 10000) }).then(function (j) { if (!j) throw new Error('无响应'); var has = (j.data && j.data.list && j.data.list.length) || (j.announcements && j.announcements.length); if (!has) throw new Error('无数据'); return 'OK' }) } },
@@ -5068,70 +5052,6 @@
       runDiag();
     });
     $('diag-close').addEventListener('click', function () { $('diag').classList.remove('on') });
-    /* ============ apihz 配置面板 ============ */
-    function openApihzPanel() {
-      $('apihz-panel').classList.add('on');
-      $('apihz-id-input').value = APIHZ_ID || '';
-      $('apihz-key-input').value = APIHZ_KEY || '';
-      $('apihz-result').style.display = 'none';
-    }
-    function closeApihzPanel() { $('apihz-panel').classList.remove('on') }
-    $('apihz-btn').addEventListener('click', openApihzPanel);
-    $('apihz-close').addEventListener('click', closeApihzPanel);
-    async function testApihz(id, key) {
-      var ctl = new AbortController();
-      var t = setTimeout(function () { ctl.abort() }, 10000);
-      try {
-        var r = await fetch('https://cn.apihz.cn/api/jinrong/goldshnew.php?id=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key), { signal: ctl.signal });
-        clearTimeout(t);
-        var j = await r.json();
-        if (j.code === 200 && Array.isArray(j.data)) {
-          var au = j.data.find(function (x) { return x['合约'] === 'Au99.99' });
-          return { ok: true, msg: '✅ 密钥有效 · 上金所 Au99.99 最新价 ' + (au ? au['最新价'] + ' 元/克' : '接口正常') };
-        } else {
-          return { ok: false, msg: '❌ ' + (j.msg || '接口返回 code=' + j.code) };
-        }
-      } catch (e) {
-        return { ok: false, msg: '❌ ' + (e.message || '网络错误') };
-      }
-    }
-    function showApihzResult(r) {
-      var box = $('apihz-result');
-      box.style.display = '';
-      box.style.border = '1px solid ' + (r.ok ? 'var(--up)' : 'var(--dn)');
-      box.innerHTML = r.msg;
-    }
-    $('apihz-save').addEventListener('click', async function () {
-      var id = $('apihz-id-input').value.trim();
-      var key = $('apihz-key-input').value.trim();
-      if (!id || !key) { showApihzResult({ ok: false, msg: '❌ ID 和 KEY 都不能为空' }); return }
-      var r = await testApihz(id, key);
-      showApihzResult(r);
-      if (r.ok) {
-        try { localStorage.setItem('mr_apihz_id', id); localStorage.setItem('mr_apihz_key', key) } catch (e) { }
-        APIHZ_ID = id; APIHZ_KEY = key; APIHZ_OK = true;
-        toast('✅ apihz 已保存');
-        /* 触发上金所首拉 */
-        setTimeout(function () { fetchSGE().then(function (data) {
-          var card = $('metal-sge-card'), body = $('metal-sge-body');
-          if (card && body && body.innerHTML.indexOf('加载中') >= 0) { card.style.display = ''; renderSGE(body, data) }
-        }).catch(function () { }) }, 300);
-      }
-    });
-    $('apihz-clear').addEventListener('click', function () {
-      try { localStorage.removeItem('mr_apihz_id'); localStorage.removeItem('mr_apihz_key') } catch (e) { }
-      APIHZ_ID = ''; APIHZ_KEY = ''; APIHZ_OK = false;
-      $('apihz-id-input').value = ''; $('apihz-key-input').value = '';
-      toast('🗑️ 已清除 apihz 密钥');
-    });
-    $('apihz-test').addEventListener('click', async function () {
-      var id = $('apihz-id-input').value.trim();
-      var key = $('apihz-key-input').value.trim();
-      if (!id || !key) { showApihzResult({ ok: false, msg: '❌ 先填 ID 和 KEY' }); return }
-      showApihzResult({ ok: true, msg: '⏳ 测试中…' });
-      var r = await testApihz(id, key);
-      showApihzResult(r);
-    });
     $('theme-btn').addEventListener('click', openTheme);
     $('theme-close').addEventListener('click', closeTheme);
     $('tp-presets').addEventListener('click', function (e) { var el = e.target.closest('[data-p]'); if (!el) return; themeState.preset = el.getAttribute('data-p'); saveTheme(); applyTheme(); renderThemePanel() });
