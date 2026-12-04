@@ -1640,16 +1640,18 @@
       /* 批量拉腾讯 qt 实时行情 */
       var qtCodes = holdings.map(function (h) { return h.code });
       var qtMap = await fundBatchQt(qtCodes);
-      /* 加权算估值涨跌 */
-      var weightedPct = 0, covered = 0;
+      /* 加权算估值涨跌 —— h.ratio 是百分比(如 6.92)，q.pct 也是百分比(如 -9.39)，
+         两者相乘是 %²，除以 covered(也是%) 得到归一化%，再 /100 转小数 */
+      var weightedPctRaw = 0, covered = 0;
       holdings.forEach(function (h) {
         var q = qtMap[h.code];
-        if (q) { weightedPct += q.pct * h.ratio; covered += h.ratio; }
+        if (q) { weightedPctRaw += q.pct * h.ratio; covered += h.ratio; }
       });
       if (covered < 10) return null; /* 覆盖太少不准 */
-      weightedPct = weightedPct / 100; /* 把 ratio 从 9.55(%) 转成 0.0955 权重 */
-      var gsz = lastY * (1 + weightedPct);
-      var gszzl = weightedPct * 100;
+      var weightedPct = weightedPctRaw / covered; /* 归一化后，单位：%（如 -4.41 表示 -4.41%） */
+      var weightedDecimal = weightedPct / 100;   /* 转成小数 -0.0441 */
+      var gsz = lastY * (1 + weightedDecimal);
+      var gszzl = weightedPct;                   /* 已经是 %，不用再 *100 */
       var now = new Date();
       var hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       return { gsz: gsz.toFixed(4), gszzl: gszzl.toFixed(2), gztime: pz.name + ' · ' + now.toISOString().slice(0, 10) + ' ' + hhmm + ' · 持仓加权估算', isHoldingsGz: true, name: pz.name };
