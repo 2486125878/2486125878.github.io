@@ -274,8 +274,10 @@
 
   /* === 复盘回测 · 分标的表现卡片 === */
   #rv-byitem { display:grid; gap:8px; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); margin-top:8px }
-  .rv-item { background:var(--card); border:1px solid var(--line); border-radius:var(--radius-md); padding:12px 14px; transition:border-color .12s }
+  .rv-item { background:var(--card); border:1px solid var(--line); border-radius:var(--radius-md); padding:12px 14px; transition:border-color .12s; position:relative }
   .rv-item:hover { border-color:var(--line-strong) }
+  .rv-item .rv-delete-all { position:absolute; top:8px; right:10px; font-size:11px; color:#94a3b8; opacity:.5; cursor:pointer; padding:2px 6px; border-radius:4px; transition:all .12s }
+  .rv-item .rv-delete-all:hover { opacity:1; color:#ff5b5b; background:rgba(255,91,91,.12) }
   .rv-item-top { display:flex; align-items:center; gap:10px; margin-bottom:8px }
   .rv-item-top .rv-name { font-size:14px; font-weight:600; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
   .rv-item-bar { height:4px; background:rgba(148,163,184,.15); border-radius:2px; overflow:hidden; margin-bottom:8px }
@@ -309,10 +311,22 @@
 
   /* 移动端复盘回测 */
   @media (max-width: 860px) {
-    #rv-byitem { grid-template-columns: 1fr }
-    .rv-log { grid-template-columns: 1fr; gap:6px }
+    /* === 复盘回测移动端 === */
+    #page-review .note { font-size:11px; padding:10px 12px; line-height:1.7; margin:8px 0 12px }
+    #page-review .fc-legend { flex-wrap:wrap; gap:6px; padding:0 2px }
+    #page-review .fc-legend .btn { padding:5px 9px; font-size:11px; flex:1; min-width:0 }
+    #rv-stats .d-grid { grid-template-columns:repeat(2, 1fr); gap:6px }
+    #rv-stats .d-cell { padding:10px 12px }
+    #rv-stats .d-cell .val { font-size:14px }
+    #rv-stats .d-cell .lbl { font-size:10px }
+    #rv-byitem { grid-template-columns: 1fr; gap:6px }
+    .rv-item { padding:10px 12px }
+    .rv-log { grid-template-columns: 1fr; gap:6px; padding:10px 12px }
+    .rv-log-mid { justify-content:flex-start }
     .rv-log-right { align-items:flex-start; text-align:left; flex-direction:row; flex-wrap:wrap; gap:6px }
     .rv-log-right .rv-sub { width:100% }
+    .rv-badge { font-size:10px; padding:2px 6px }
+    .rv-delete-btn { position:absolute; top:8px; right:8px; padding:2px 7px; font-size:10px }
   }
   .d-cell { background:var(--card); border:1px solid var(--line); border-radius:var(--radius-sm); padding:12px 14px }
   .d-cell .lbl { color:var(--tx2); font-size:11px; text-transform:uppercase; letter-spacing:.05em; font-weight:600 }
@@ -5295,7 +5309,45 @@
     $('rv-refresh').addEventListener('click', refreshReview);
     $('rv-csv').addEventListener('click', reviewCSV);
     $('rv-backup').addEventListener('click', reviewBackup);
-    $('rv-clear').addEventListener('click', reviewClear);
+    $('rv-clear').addEventListener('click', function () {
+      var arr = store.get('mr_fcSnap', []);
+      if (!arr.length) return toast('暂无数据');
+      if (!confirm('确定要清空全部 ' + arr.length + ' 条推演数据吗？\n此操作不可恢复！建议先点💾备份JSON再清空。')) return;
+      store.set('mr_fcSnap', []);
+      toast('🗑 已清空全部推演数据');
+      renderReview();
+    });
+    /* 事件委托：单条删除 + 按基金名批量删除 */
+    document.addEventListener('click', function (e) {
+      var delAll = e.target.closest('.rv-delete-all');
+      if (delAll) {
+        e.stopPropagation();
+        var code = delAll.getAttribute('data-code');
+        var arr = store.get('mr_fcSnap', []);
+        var matches = arr.filter(function (x) { return x.code === code });
+        if (!matches.length) return toast('没有该标的数据');
+        if (!confirm('确定删除 ' + matches[0].name + ' 的全部 ' + matches.length + ' 条推演数据吗？')) return;
+        store.set('mr_fcSnap', arr.filter(function (x) { return x.code !== code }));
+        toast('🗑 已删除 ' + matches[0].name + ' ×' + matches.length);
+        renderReview();
+        return;
+      }
+      var delOne = e.target.closest('.rv-del-btn');
+      if (delOne) {
+        var log = delOne.closest('.rv-log');
+        if (!log) return;
+        var c = log.getAttribute('data-code');
+        var d = log.getAttribute('data-date');
+        var dm = log.getAttribute('data-dom');
+        var arr2 = store.get('mr_fcSnap', []);
+        var before = arr2.length;
+        var filtered = arr2.filter(function (x) { return !(x.code === c && x.date === d && x.dom === dm) });
+        if (filtered.length === before) return toast('未找到这条数据');
+        store.set('mr_fcSnap', filtered);
+        toast('🗑 已删除 1 条推演');
+        renderReview();
+      }
+    });
     $('d-back').addEventListener('click', function () { $('detail').classList.remove('on'); state.detail = null; stopSecTarget(); if (state.tab === 'metal') setSecTarget(toSecid('sh518880'), 'sf-metal') });
     $('d-star').addEventListener('click', function () {
       var it = state.detail && state.detail.item;
@@ -5522,6 +5574,7 @@
         var fill = b.n ? b.done / b.n * 100 : 0;
         var score = b.done ? (dr || 50) * 0.5 + (zr || 50) * 0.5 : 0;
         return '<div class="rv-item">'
+          + '<span class="rv-delete-all" data-code="' + esc(b.code) + '" title="删除 ' + esc(b.name) + ' 的全部推演数据">✕ 全部</span>'
           + '<div class="rv-item-top">'
           + '<span class="rv-name">' + esc(b.name) + '</span>'
           + '<span class="rv-badge ' + (score >= 60 ? 'good' : score >= 45 ? 'mid' : 'bad') + '">' + (b.done ? score.toFixed(0) + '分' : '新样本') + '</span>'
@@ -5547,7 +5600,7 @@
         var actualLine = isDone && s.actualPrice != null
           ? '<div class="rv-sub">' + fmtN(s.price) + ' → <b class="' + (s.actualPct >= 0 ? 'up' : 'dn') + '">' + fmtN(s.actualPrice) + '</b> <span class="flat">(' + fmtPct(s.actualPct) + ')</span></div>'
           : '<div class="rv-sub">' + fmtN(s.price) + ' <span class="flat">（推演价）</span></div>';
-        return '<div class="rv-log ' + (isDone ? '' : 'rv-log-pending') + '">'
+        return '<div class="rv-log ' + (isDone ? '' : 'rv-log-pending') + '" data-code="' + esc(s.code) + '" data-date="' + s.date + '" data-dom="' + s.dom + '">'
           + '<div class="rv-log-left">'
           + '<div class="rv-name">' + esc(s.name) + '</div>'
           + '<div class="rv-sub">' + s.date + '</div>'
@@ -5558,6 +5611,7 @@
           + '<div class="rv-log-right">'
           + '<div>' + hitBadge + '</div>'
           + actualLine
+          + '<button class="rv-del-btn" title="删除这条推演" style="background:none;border:none;color:#64748b;font-size:11px;cursor:pointer;padding:2px 6px;border-radius:4px;margin-top:2px;transition:all .1s" onmouseover="this.style.color=\'#ff5b5b\';this.style.background=\'rgba(255,91,91,.1)\'" onmouseout="this.style.color=\'#64748b\';this.style.background=\'none\'">🗑 删除</button>'
           + '</div></div>';
       }).join('') : '<div class="empty">暂无推演明细</div>';
       var d = new Date(); $('rv-ts').textContent = '更新 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
