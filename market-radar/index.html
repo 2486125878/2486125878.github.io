@@ -1415,38 +1415,57 @@
         return await r.json();
       } finally { clearTimeout(t) }
     }
-    /* ashareapi 专用：全局限速 + 429 自动退避（免费版高频请求瞬间 429） */
-    var _ashareLast = 0, _ashareQueue = Promise.resolve();
+    /* ashareapi 专用：全局单飞队列 + 429 退避 + 排队超时（免费版限流狠） */
+    var _ashareRunning = false, _asharePending = [];
     function fetchAshare(url) {
       return new Promise(function (resolve, reject) {
-        _ashareQueue = _ashareQueue.then(function () {
-          var wait = Math.max(0, 200 - (Date.now() - _ashareLast));
-          return new Promise(function (r) { setTimeout(r, wait) });
-        }).then(function () {
-          var attempt = 0;
-          function go() {
-            attempt++;
-            _ashareLast = Date.now();
-            var ctl = new AbortController();
-            var t = setTimeout(function () { ctl.abort() }, 8000);
-            return fetch(url, { signal: ctl.signal }).then(function (r) {
-              clearTimeout(t);
-              if (r.status === 429 && attempt < 3) {
-                return new Promise(function (x) { setTimeout(x, 3000 * attempt) }).then(go);
-              }
-              if (!r.ok) throw new Error('HTTP ' + r.status);
-              return r.json();
-            }).catch(function (e) {
-              clearTimeout(t);
-              if ((e.name === 'AbortError' || e.message === 'HTTP 429') && attempt < 3) {
-                return new Promise(function (x) { setTimeout(x, 2000) }).then(go);
-              }
-              throw e;
-            });
-          }
-          return go();
-        }).then(resolve, reject);
+        // 排队超时 5 秒 — 等太久就放弃让上层降级
+        var queueTimer = setTimeout(function () {
+          var idx = _asharePending.indexOf(entry);
+          if (idx >= 0) _asharePending.splice(idx, 1);
+          reject(new Error('ashareapi 排队超时（限流中）'));
+        }, 5000);
+        var entry = { fn: doFetch, resolve: resolve, reject: reject, timer: queueTimer };
+        _asharePending.push(entry);
+        tryRun();
+        function doFetch() {
+          clearTimeout(queueTimer);
+          runAshareOnce(url).then(resolve, reject);
+        }
       });
+    }
+    function tryRun() {
+      if (_ashareRunning || !_asharePending.length) return;
+      _ashareRunning = true;
+      var next = _asharePending.shift();
+      setTimeout(function () {
+        next.fn().then(function () { _ashareRunning = false; tryRun(); }, function () { _ashareRunning = false; tryRun(); });
+      }, Math.max(0, 200 - (Date.now() - _ashareLast)));
+    }
+    var _ashareLast = 0;
+    function runAshareOnce(url) {
+      _ashareLast = Date.now();
+      var attempt = 0;
+      function go() {
+        attempt++;
+        var ctl = new AbortController();
+        var t = setTimeout(function () { ctl.abort() }, 8000);
+        return fetch(url, { signal: ctl.signal }).then(function (r) {
+          clearTimeout(t);
+          if (r.status === 429 && attempt < 3) {
+            return new Promise(function (x) { setTimeout(x, 3000 * attempt) }).then(go);
+          }
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).catch(function (e) {
+          clearTimeout(t);
+          if ((e.name === 'AbortError' || /429/i.test(e.message || '')) && attempt < 3) {
+            return new Promise(function (x) { setTimeout(x, 2000) }).then(go);
+          }
+          throw e;
+        });
+      }
+      return go();
     }
 
     /* ================= 标的与预设 ================= */
@@ -1973,15 +1992,52 @@
       mk.forEach(function (x) { var y = String(x.d).slice(0, 4); if (!by[y]) { by[y] = { d: y, o: x.o, h: x.h, l: x.l, c: x.c, v: x.v }; order.push(y) } else { var g = by[y]; g.h = Math.max(g.h, x.h); g.l = Math.min(g.l, x.l); g.c = x.c; g.v += x.v } });
       return order.map(function (y) { return by[y] });
     }
+    /* K线内存缓存（24h有效）+ ashareapi 限流降级 */
+    var _klinesCache = {};
+    function _kCacheKey(it, period) { return (it.type || '') + '|' + (it.code || '') + '|' + (period || 'day') }
     async function klinesFor(it, period) {
       period = period || 'day';
-      if (it.type === 'stock') {
-        if (period === 'year') { var m = await stockKlines(it.code, 320, 'month'); return aggregateYear(m) }
-        return stockKlines(it.code, 320, period);
+      var key = _kCacheKey(it, period);
+      var cached = _klinesCache[key];
+      if (cached && (Date.now() - cached.ts < 86400000) && cached.klines && cached.klines.length >= 15) {
+        return cached.klines;
       }
-      if (it.type === 'fund') return fundKlines(it.code, 320);
-      if (it.type === 'coin') return coinKlines(it.code, 320, period);
-      throw new Error('未知类型');
+      try {
+        var kl;
+        if (it.type === 'stock') {
+          if (period === 'year') { var m = await stockKlines(it.code, 320, 'month'); kl = aggregateYear(m) }
+          else kl = await stockKlines(it.code, 320, period);
+        } else if (it.type === 'fund') {
+          kl = await fundKlines(it.code, 320);
+        } else if (it.type === 'coin') {
+          kl = await coinKlines(it.code, 320, period);
+        } else {
+          throw new Error('未知类型');
+        }
+        _klinesCache[key] = { ts: Date.now(), klines: kl };
+        return kl;
+      } catch (e) {
+        /* 拉不到 → 降级用任何缓存（哪怕过期），或抛让上层显示降级UI */
+        if (cached && cached.klines && cached.klines.length >= 5) return cached.klines;
+        throw e;
+      }
+    }
+    /* 降级行情卡片（K线拉不到时） */
+    function renderQuoteOnly(it, q) {
+      var unit = it.type === 'coin' ? '$' : '';
+      var grid = '';
+      if (it.type === 'stock') {
+        grid = [['今开', fmtN(q.open)], ['最高', fmtN(q.high)], ['最低', fmtN(q.low)], ['昨收', fmtN(q.pre)],
+        ['换手', q.turnover ? q.turnover + '%' : '--'], ['成交额', q.amountW ? fmtAmt(q.amountW * 1e4) : '--']].map(function (c) { return cellHtml(c[0], c[1]) }).join('');
+      } else if (it.type === 'fund') {
+        grid = [['单位净值(T-1)', fmtN(q.nav)], ['净值日涨跌', fmtPct(q.navPct)], ['估值/行情时间', esc(q.time || '--')]].map(function (c) { return cellHtml(c[0], c[1]) }).join('');
+      } else {
+        grid = [['24h最高', fmtN(q.high)], ['24h最低', fmtN(q.low)], ['24h涨跌', fmtPct(q.pct)]].map(function (c) { return cellHtml(c[0], c[1]) }).join('');
+      }
+      return '<div class="d-quote"><div class="d-price"><span class="p">' + unit + fmtN(q.price) + '</span>'
+        + '<span class="pc ' + pctCls(q.pct) + '">' + fmtPct(q.pct) + '</span></div>'
+        + '<div class="d-time">' + esc(q.label || '最新价') + ' · 数据时间 ' + esc(q.time || '--') + '</div>'
+        + '<div class="d-grid">' + grid + '</div></div>';
     }
 
     /* ================= 搜索 ================= */
@@ -3488,10 +3544,15 @@
       var content = $('d-content');
       try {
         var flowP = (it.type === 'stock' && /^(sh|sz)\d{6}$/i.test(it.code) && !/^sh000|^sz39/i.test(it.code)) ? fetchFlow(toSecid(it.code)).catch(function () { return null }) : Promise.resolve(null);
-        var results = await Promise.all([quoteFor(it).catch(function (e) { return { err: e.message || String(e) } }), klinesFor(it), flowP]);
+        var results = await Promise.all([quoteFor(it).catch(function (e) { return { err: e.message || String(e) } }), klinesFor(it).catch(function () { return null }), flowP]);
         var q = results[0], k = results[1], f = results[2];
         if (!q || q.err) { content.innerHTML = '<div class="err">行情获取失败：' + esc(q && q.err || '未知') + '<br>请稍后重试或检查网络</div>'; return }
-        if (!k || k.length < 15) { throttleErr($('content'), '历史数据不足，无法计算参考点', 'content'); return }
+        if (!k || k.length < 5) {
+          /* K线源暂时不可用，降级：只显示实时行情卡片 + 提示 */
+          var html = renderQuoteOnly(it, q);
+          content.innerHTML = html + '<div class="row-sub" style="margin-top:12px;color:var(--up)">⚠️ K线数据源限流或不可用，历史K线暂未加载。行情数据正常，稍后刷新详情重试。</div>';
+          return;
+        }
         var flow = f ? { main: f.main, huge: f.huge, amtW: q.amountW, turnover: q.turnover } : null;
         var sig = analyze(k, q.price, flow);
         state.sigCache[itemKey(it)] = { score: sig.score, verdict: sig.verdict, ts: Date.now() };
@@ -5852,6 +5913,11 @@
     window.addEventListener('scroll', function () { }, { passive: true });
     renderStockPage(); renderFundPage(); renderCoinPage(); renderMetalPage();
     switchTab('watch');
+    /* 后台预热热点股票 K线缓存（3秒后开始，不阻塞首屏） */
+    setTimeout(function () {
+      var preItems = HOT_STOCKS.concat(HOT_FUNDS.filter(function (f) { return f.type === 'stock' })).slice(0, 8);
+      preItems.forEach(function (it) { klinesFor(it).catch(function () { }); });
+    }, 3000);
   </script>
   <!-- ============ 访问密码保护 ============ -->
   <script>
