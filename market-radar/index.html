@@ -1427,6 +1427,26 @@
       } catch (e) { }
       throw new Error('腾讯+东财 K线均不可用');
     }
+    /* 场外基金实时估值 —— 天天基金 fundgz.1234567.com.cn (script tag 绕过反爬) */
+    async function fundRealtimeGz(code) {
+      var cbName = '__fz_' + code + '_' + Date.now();
+      return new Promise(function (resolve) {
+        var t = setTimeout(function () {
+          try { delete window[cbName] } catch (e) {}
+          resolve(null);
+        }, 4500);
+        window[cbName] = function (data) {
+          clearTimeout(t);
+          try { delete window[cbName] } catch (e) {}
+          resolve(data);
+        };
+        var s = document.createElement('script');
+        s.src = 'https://fundgz.1234567.com.cn/js/' + code + '.js?rt=' + Math.random() + '&cb=' + cbName;
+        s.onerror = function () { clearTimeout(t); resolve(null) };
+        document.head.appendChild(s);
+        setTimeout(function () { try { document.head.removeChild(s) } catch (e) {} }, 6000);
+      });
+    }
     async function fundInfos(codes) {
       if (!codes.length) return {};
       var url = 'https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo?pageIndex=1&pageSize=' + codes.length + '&plat=Android&appType=ttjj&product=EFund&version=6.4.4&deviceid=Wap&mobileKey=Wap&Fcodes=' + codes.join(',');
@@ -1435,10 +1455,15 @@
       ((j && j.Datas) || []).forEach(function (d) { map[d.FCODE] = d });
       return map;
     }
-    function fundQuote(d) {
+    function fundQuote(d, realtimeGz) {
       if (!d) return null;
       var hasIntra = d.NEWPRICE != null && d.NEWPRICE !== '' && d.NEWPRICE !== '0';
       var hasGz = d.GSZ != null && d.GSZ !== '' && d.GSZ !== '0';
+      // script tag 兜底（fundmobapi 没有估值时天天基金还有）
+      if (!hasGz && realtimeGz && realtimeGz.gsz && parseFloat(realtimeGz.gsz)) {
+        d = Object.assign({}, d, { GSZ: realtimeGz.gsz, GSZZL: realtimeGz.gszzl, GZTIME: realtimeGz.gztime + '（script tag 实时）' });
+        hasGz = true;
+      }
       var q = { code: d.FCODE, name: d.SHORTNAME, isFund: true, nav: parseFloat(d.NAV), acc: parseFloat(d.ACCNAV), navPct: parseFloat(d.NAVCHGRT), pdate: d.PDATE || '' };
       if (hasIntra) { q.price = parseFloat(d.NEWPRICE); q.pct = parseFloat(d.CHANGERATIO); q.label = '场内价'; q.time = (d.HQDATE || '').replace('T', ' ') }
       else if (hasGz) { q.price = parseFloat(d.GSZ); q.pct = parseFloat(d.GSZZL); q.label = '盘中估值'; q.time = d.GZTIME || '' }
@@ -2145,7 +2170,8 @@
     applyTheme();
 
     /* ================= AI 复盘 + Gitee 归档 ================= */
-    var DS_KEY_BUILTIN = "sk-7d2a410375904e4e9c35925837afbcbb";
+    var DS_KEY_BUILTIN = "sk-7d2a410375904e4e9c35925837afbcbb"; /* 内置 DeepSeek Key — 若余额耗尽请在 ⚙️ 设置填自己的 Key */
+    var AI_DISABLED_NOTE = '';  /* 余额耗尽后短路，避免反复 402 报错 */
     var GITEE_TOKEN_BUILTIN = "9c6a5cdfe08ab4766a11142e96290385";
     var GITEE_OWNER = "xu-kai666", GITEE_REPO = "a-post-mortem-analysis", GITEE_BRANCH = "master";
     var GITEE_NAME = "许凯", GITEE_EMAIL = "13934503287@163.com";
@@ -2157,10 +2183,22 @@
     var recapState = { kind: 'stock', it: null, meta: {}, prompt: '', busy: false };
 
     async function callDeepSeek(prompt) {
+      if (AI_DISABLED_NOTE) throw new Error(AI_DISABLED_NOTE);
       var key = effDs();
-      if (!key || String(key).indexOf('sk-') !== 0) throw new Error('未配置 DeepSeek Key（右上角 🔑 填写）');
+      if (!key || String(key).indexOf('sk-') !== 0) {
+        AI_DISABLED_NOTE = 'AI 未配置 Key — 点⚙️设置填自己的 DeepSeek/Groq Key（注册免费）或用硅基流动等国内直连';
+        throw new Error(AI_DISABLED_NOTE);
+      }
       var body = { model: 'deepseek-chat', messages: [{ role: 'system', content: '你是A股短线复盘助手，基于给定数据做客观复盘，提示主线、分歧与风险，不做买卖推荐。' }, { role: 'user', content: prompt }], temperature: 0.6, stream: false };
       var r = await fetch('https://api.deepseek.com/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key }, body: JSON.stringify(body) });
+      if (r.status === 402) {
+        AI_DISABLED_NOTE = '⚠️ DeepSeek 余额已耗尽（402 Insufficient Balance）。点⚙️设置填自己的 Key（Groq/硅基流动注册送免费额度）';
+        throw new Error(AI_DISABLED_NOTE);
+      }
+      if (r.status === 401) {
+        AI_DISABLED_NOTE = '⚠️ AI Key 无效（401 Unauthorized）。点⚙️设置重新填写';
+        throw new Error(AI_DISABLED_NOTE);
+      }
       if (!r.ok) throw new Error('DeepSeek 接口 HTTP ' + r.status);
       var j = await r.json();
       var txt = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
@@ -3858,10 +3896,10 @@
     function renderKB() {
       var cv = $('kb-chart'); if (!cv || !kb.k.length) return;
       var dpr = window.devicePixelRatio || 1;
-      var h = cv.clientHeight || window.innerHeight, w = cv.clientWidth || window.innerWidth;
+      var h = cv.clientHeight || 400, w = cv.clientWidth || window.innerWidth;
       cv.width = w * dpr; cv.height = h * dpr; var ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, w, h);
 
-      var PAD = { l: 50, r: 54, t: 30, b: 28 };
+      var PAD = { l: 58, r: 56, t: 44, b: 30 };  /* 左轴宽增到 58，顶增到 44 避开 kb-head */
       var N = kb.k.length, v = Math.min(kb.visible, N);
       kb.offset = Math.max(0, Math.min(kb.offset, N - v));
       var start = N - v - kb.offset;
@@ -3877,28 +3915,29 @@
       var pad = (max - min) * 0.08 || 1; min -= pad; max += pad;
 
       var mainTop = PAD.t;
-      var mainB = Math.round(h * 0.72);
+      var mainB = Math.round(h * 0.7);
       var volT = mainB + 6, volB = h - PAD.b;
-      function X(i) { return PAD.l + (w - PAD.l - PAD.r) * i / (v - 1) }
+      function X(i) { return PAD.l + (w - PAD.l - PAD.r) * i / Math.max(1, v - 1) }
       function Y(pr) { return mainB - (mainB - mainTop) * (pr - min) / (max - min) }
 
       // 背景网格
-      ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
       for (var g = 0; g < 4; g++) {
         var gy = mainTop + (mainB - mainTop) * g / 3;
         ctx.beginPath(); ctx.moveTo(PAD.l, gy); ctx.lineTo(w - PAD.r, gy); ctx.stroke();
       }
 
-      // 左侧价格轴（4 刻度）
-      ctx.fillStyle = '#8b97ad'; ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'right';
+      // 左侧价格轴（右对齐在 PAD.l 左边，绝对不跟蜡烛重叠）
+      ctx.fillStyle = '#8b97ad'; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'right';
       for (var g2 = 0; g2 < 4; g2++) {
         var gv = max - (max - min) * g2 / 3;
-        ctx.fillText(fmtN(gv), PAD.l - 6, mainTop + (mainB - mainTop) * g2 / 3 + 3);
+        ctx.fillText(fmtN(gv), PAD.l - 6, mainTop + (mainB - mainTop) * g2 / 3 + 4);
       }
       ctx.textAlign = 'start';
 
       // 蜡烛 + 成交量 + 🔒标记
-      var bw = Math.max(2, (w - PAD.l - PAD.r) / v * 0.6);
+      var plotW = w - PAD.l - PAD.r;
+      var bw = Math.max(2, plotW / v * 0.55);
       var vols = data.map(function (x) { return x.v || 0 }); var vmax = Math.max.apply(null, vols.concat([1]));
       data.forEach(function (x, i) {
         var up = x.c >= x.o, col = up ? '#ff5b5b' : '#2fbf71', xx = X(i);
@@ -3908,12 +3947,12 @@
         ctx.fillStyle = col; ctx.fillRect(xx - bw / 2, yt, bw, yh);
         if (x.v) {
           var vh = (volB - volT) * (x.v / vmax);
-          ctx.fillStyle = up ? 'rgba(255,91,91,.45)' : 'rgba(47,191,113,.45)';
+          ctx.fillStyle = up ? 'rgba(255,91,91,.4)' : 'rgba(47,191,113,.4)';
           ctx.fillRect(xx - bw / 2, volB - vh, bw, vh);
         }
         var lk = locks[i];
-        if (lk && lk.buy) { ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#ffb64d'; ctx.textAlign = 'center'; ctx.fillText('🔒', xx, Y(x.l) + 14); ctx.textAlign = 'start' }
-        if (lk && lk.sell) { ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#36c2cf'; ctx.textAlign = 'center'; ctx.fillText('🔓', xx, Y(x.h) - 8); ctx.textAlign = 'start' }
+        if (lk && lk.buy) { ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#ffb64d'; ctx.textAlign = 'center'; ctx.fillText('🔒', xx, Y(x.l) + 14); ctx.textAlign = 'start' }
+        if (lk && lk.sell) { ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#36c2cf'; ctx.textAlign = 'center'; ctx.fillText('🔓', xx, Y(x.h) - 8); ctx.textAlign = 'start' }
       });
 
       // MA 5/10/20
@@ -3922,69 +3961,61 @@
         arr.forEach(function (ma, i) { if (ma == null) return; var x = X(i), y = Y(ma); s ? ctx.lineTo(x, y) : ctx.moveTo(x, y); s = true });
         ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.stroke();
       }
-      drawMa(ma5, '#f0c040');          // 黄 MA5
-      drawMa(ma10, '#36c2cf');         // 青 MA10
-      drawMa(ma20, 'rgba(255,182,77,.95)'); // 橙 MA20
+      drawMa(ma5, '#f0c040'); drawMa(ma10, '#36c2cf'); drawMa(ma20, 'rgba(255,182,77,.95)');
 
-      // 当前价水平线
+      // 当前价水平线 + 右侧价签
       var lastC = data[v - 1].c, lastY = Y(lastC);
       if (lastY > mainTop && lastY < mainB) {
         var lastPct = data[v - 1].pre ? ((lastC / data[v - 1].pre - 1) * 100) : 0;
         var lastCol = lastPct >= 0 ? '#ff5b5b' : '#2fbf71';
-        ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(PAD.l, lastY); ctx.lineTo(w - PAD.r, lastY); ctx.stroke();
         ctx.setLineDash([]);
-        // 右侧价签（带涨跌幅）
-        var tagW = 58, tagH = 18;
+        var tagH = 20, tagW = 62;
         ctx.fillStyle = lastCol;
         ctx.fillRect(w - PAD.r + 1, lastY - tagH / 2, tagW, tagH);
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px ui-monospace, monospace'; ctx.textAlign = 'center';
-        ctx.fillText(fmtN(lastC), w - PAD.r + 1 + tagW / 2, lastY + 3);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(fmtN(lastC), w - PAD.r + 1 + tagW / 2, lastY + 4);
         ctx.textAlign = 'start';
       }
 
-      // 底部日期轴（每隔 ~20 根显示一次 + 首尾）
-      ctx.fillStyle = '#8b97ad'; ctx.font = '9px ui-monospace, monospace';
+      // 底部日期轴（每隔 ~15 根显示一次）
+      ctx.fillStyle = '#8b97ad'; ctx.font = '10px ui-monospace, monospace';
       var dateStep = Math.max(1, Math.floor(v / 6));
       for (var i = 0; i < v; i += dateStep) {
         var dd = data[i].d.slice(5);
-        ctx.fillText(dd, X(i) - ctx.measureText(dd).width / 2, h - 8);
+        ctx.fillText(dd, X(i) - ctx.measureText(dd).width / 2, h - 10);
       }
       var dl2 = data[v - 1].d.slice(5);
-      ctx.fillText(dl2, X(v - 1) - ctx.measureText(dl2).width / 2, h - 8);
+      ctx.fillText(dl2, X(v - 1) - ctx.measureText(dl2).width / 2, h - 10);
 
-      // 顶部图例 + 最新 OHLC + MA 值
-      var lx = PAD.l + 4, ly = 14;
-      function legLine(color) { ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(lx, ly - 3); ctx.lineTo(lx + 16, ly - 3); ctx.stroke(); lx += 22 }
-      function legTxt(text) { ctx.fillStyle = '#8b97ad'; ctx.font = '10px sans-serif'; ctx.fillText(text, lx, ly); lx += ctx.measureText(text).width + 10 }
-      legLine('#ff5b5b'); legLine('#2fbf71');
-      legTxt('涨/跌');
+      // 顶部图例 + 最新 OHLC + MA 值（在 PAD.t 内，避开 kb-head 周期按钮区域）
+      var ly = 16;  /* 在 kb-chart canvas 自身顶端 16px，绝对不溢出 kb-head */
+      var lx = PAD.l + 2;
+      function legLine(color) { ctx.strokeStyle = color; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 14, ly); ctx.stroke(); lx += 20 }
+      function legTxt(text) { ctx.fillStyle = '#8b97ad'; ctx.font = '10px sans-serif'; ctx.fillText(text, lx, ly + 3); lx += ctx.measureText(text).width + 8 }
       legLine('#f0c040'); legTxt('MA5');
       legLine('#36c2cf'); legTxt('MA10');
       legLine('rgba(255,182,77,.95)'); legTxt('MA20');
 
-      // 顶部右侧：最新 OHLC + MA 实时值
+      // 顶部右侧 OHLC + MA 当前值
       var lastI = v - 1, last = data[lastI];
       var ma5v = ma5[lastI], ma10v = ma10[lastI], ma20v = ma20[lastI];
       ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'right';
       var infoX = w - PAD.r - 4;
-      ctx.fillStyle = '#8b97ad';
-      ctx.fillText('O ' + fmtN(last.o), infoX, ly); infoX -= 60;
       ctx.fillStyle = last.c >= last.o ? '#ff5b5b' : '#2fbf71';
-      ctx.fillText('C ' + fmtN(last.c), infoX, ly); infoX -= 60;
+      ctx.fillText('C ' + fmtN(last.c), infoX, ly + 3); infoX -= 62;
       ctx.fillStyle = '#8b97ad';
-      ctx.fillText('H ' + fmtN(last.h), infoX, ly); infoX -= 60;
-      ctx.fillStyle = '#8b97ad';
-      ctx.fillText('L ' + fmtN(last.l), infoX, ly); infoX -= 60;
+      ctx.fillText('H ' + fmtN(last.h), infoX, ly + 3); infoX -= 62;
+      ctx.fillText('L ' + fmtN(last.l), infoX, ly + 3); infoX -= 62;
+      ctx.fillText('O ' + fmtN(last.o), infoX, ly + 3); infoX -= 62;
       ctx.fillStyle = ma5v ? '#f0c040' : '#555';
-      ctx.fillText('MA5 ' + (ma5v ? fmtN(ma5v) : '--'), infoX, ly); infoX -= 78;
+      ctx.fillText('MA5 ' + (ma5v ? fmtN(ma5v) : '--'), infoX, ly + 3); infoX -= 76;
       ctx.fillStyle = ma10v ? '#36c2cf' : '#555';
-      ctx.fillText('MA10 ' + (ma10v ? fmtN(ma10v) : '--'), infoX, ly); infoX -= 82;
-      ctx.fillStyle = ma20v ? '#ffb64d' : '#555';
-      ctx.fillText('MA20 ' + (ma20v ? fmtN(ma20v) : '--'), infoX, ly); infoX -= 82;
+      ctx.fillText('MA10 ' + (ma10v ? fmtN(ma10v) : '--'), infoX, ly + 3);
       ctx.textAlign = 'start';
 
-      // 三把锁状态
+      // 三把锁
       var lastLock = locks[locks.length - 1] || {};
       function lockTxt(on, label) { return '<span class="kb-lock' + (on ? ' on' : '') + '"><span class="dot"></span>' + label + '</span>' }
       $('kb-locks').innerHTML = lockTxt(lastLock.trend, '趋势锁') + lockTxt(lastLock.active, '股性锁') + lockTxt(lastLock.money, '资金锁')
