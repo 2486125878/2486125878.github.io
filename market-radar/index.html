@@ -1499,18 +1499,27 @@
         var t = setTimeout(function () {
           try { delete window[cbName] } catch (e) {}
           resolve(null);
-        }, 4500);
+        }, 5000);
         window[cbName] = function (data) {
           clearTimeout(t);
           try { delete window[cbName] } catch (e) {}
           resolve(data);
         };
         var s = document.createElement('script');
+        s.charset = 'gb2312';
         s.src = 'https://fundgz.1234567.com.cn/js/' + code + '.js?rt=' + Math.random() + '&cb=' + cbName;
         s.onerror = function () { clearTimeout(t); resolve(null) };
         document.head.appendChild(s);
-        setTimeout(function () { try { document.head.removeChild(s) } catch (e) {} }, 6000);
+        setTimeout(function () { try { document.head.removeChild(s) } catch (e) {} }, 7000);
       });
+    }
+    /* 批量并发拉场外基金实时估值（一次 script tag 40ms 左右，浏览器带 cookie 绕开反爬） */
+    async function fundRealtimeGzBatch(codes) {
+      if (!codes.length) return {};
+      var results = await Promise.all(codes.map(function (c) { return fundRealtimeGz(c).then(function (d) { return d ? { code: c, gsz: d.gsz, gszzl: d.gszzl, gztime: d.gztime } : null }) }));
+      var map = {};
+      results.forEach(function (r) { if (r) map[r.code] = r });
+      return map;
     }
     async function fundInfos(codes) {
       if (!codes.length) return {};
@@ -1914,7 +1923,10 @@
     }
     async function quoteFor(it) {
       if (it.type === 'stock') { var m = await qtQuotes([it.code]); if (!m[it.code]) throw new Error('行情获取失败'); return m[it.code] }
-      if (it.type === 'fund') { var fm = await fundInfos([it.code]); var q = fundQuote(fm[it.code]); if (!q) throw new Error('基金数据获取失败'); return q }
+      if (it.type === 'fund') {
+        var [fm, gz] = await Promise.all([fundInfos([it.code]), fundRealtimeGz(it.code)]);
+        var q = fundQuote(fm[it.code], gz); if (!q) throw new Error('基金数据获取失败'); return q;
+      }
       if (it.type === 'coin') { var cm = await coinQuotes([it.code]); if (!cm[it.code]) throw new Error('行情获取失败'); return cm[it.code] }
       throw new Error('未知类型');
     }
@@ -2364,14 +2376,17 @@
           var m = await qtQuotes(codes);
           quotes = m;
           var fc = items.filter(function (i) { return i.type === 'fund' }).map(function (i) { return i.code });
-          if (fc.length) { var fm = await fundInfos(fc); fc.forEach(function (c) { if (fm[c]) quotes['F' + c] = fundQuote(fm[c]) }) }
+          if (fc.length) {
+            var [fm, gzMap] = await Promise.all([fundInfos(fc), fundRealtimeGzBatch(fc)]);
+            fc.forEach(function (c) { if (fm[c]) quotes['F' + c] = fundQuote(fm[c], gzMap[c]) });
+          }
           var cy = items.filter(function (i) { return i.type === 'coin' }).map(function (i) { return i.code });
           if (cy.length) { var cm = await coinQuotes(cy); Object.keys(cm).forEach(function (s) { quotes['C' + s] = cm[s] }) }
         } else if (kind === 'coin') { quotes = await coinQuotes(items.filter(function (i) { return i.type === 'coin' }).map(function (i) { return i.code })) }
         else if (kind === 'fund') {
           var codes2 = items.filter(function (i) { return i.type === 'fund' }).map(function (i) { return i.code });
-          var fm2 = await fundInfos(codes2);
-          codes2.forEach(function (c) { if (fm2[c]) quotes['F' + c] = fundQuote(fm2[c]) });
+          var [fm2, gzMap2] = await Promise.all([fundInfos(codes2), fundRealtimeGzBatch(codes2)]);
+          codes2.forEach(function (c) { if (fm2[c]) quotes['F' + c] = fundQuote(fm2[c], gzMap2[c]) });
           var sc = items.filter(function (i) { return i.type === 'stock' }).map(function (i) { return i.code });
           if (sc.length) { var m2 = await qtQuotes(sc); Object.keys(m2).forEach(function (c) { quotes[c] = m2[c] }) }
         }
@@ -4604,7 +4619,12 @@
         var fundCodes = items.filter(function (i) { return i.type === 'fund' }).map(function (i) { return i.code });
         var coinSym = items.filter(function (i) { return i.type === 'coin' }).map(function (i) { return i.code });
         if (stockCodes.length) { try { Object.assign(quotes, await qtQuotes(stockCodes)) } catch (e) { } }
-        if (fundCodes.length) { try { var fm = await fundInfos(fundCodes); fundCodes.forEach(function (c) { if (fm[c]) quotes['F' + c] = fundQuote(fm[c]) }) } catch (e) { } }
+        if (fundCodes.length) {
+          try {
+            var [fm, gzMap] = await Promise.all([fundInfos(fundCodes), fundRealtimeGzBatch(fundCodes)]);
+            fundCodes.forEach(function (c) { if (fm[c]) quotes['F' + c] = fundQuote(fm[c], gzMap[c]) });
+          } catch (e) { }
+        }
         if (coinSym.length) { try { var cm = await coinQuotes(coinSym); Object.keys(cm).forEach(function (s) { quotes['C' + s] = cm[s] }) } catch (e) { } }
         var needRebuild = !box.children.length || box.querySelector('.loading') || box.querySelector('.empty') || box.querySelectorAll('.fc-card').length !== items.length;
         if (needRebuild) {
