@@ -343,6 +343,32 @@
 
   .alertbar { background:var(--warn); color:#fff; padding:10px 14px; border-radius:var(--radius-sm); margin-bottom:12px; font-size:13px; font-weight:500 }
 
+  /* === 详情页提醒表单 === */
+  #d-alerts { margin-top:10px; display:flex; flex-direction:column; gap:6px }
+  .alert-item { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-sm); font-size:13px }
+  .alert-item b { color:var(--tx); font-weight:600; font-family:ui-monospace, monospace }
+  .alert-item .del { color:#64748b; cursor:pointer; padding:2px 6px; border-radius:4px; transition:all .12s }
+  .alert-item .del:hover { color:#ff5b5b; background:rgba(255,91,91,.12) }
+  /* 空状态 */
+  #d-alerts:empty::after, #d-alerts .empty-alert { color:var(--tx2); font-size:12px; padding:6px 2px; font-style:italic }
+  .alert-form { display:flex; gap:8px; margin-top:10px; align-items:stretch }
+  .alert-form input { flex:1; min-width:0; padding:8px 10px; background:var(--bg-elev); border:1px solid var(--line); border-radius:var(--radius-sm); color:var(--tx); font-size:14px; font-family:ui-monospace, monospace; outline:none; box-sizing:border-box }
+  .alert-form input:focus { border-color:var(--ac); box-shadow:0 0 0 2px var(--ac-soft) }
+  .alert-form select { padding:8px 10px; background:var(--bg-elev); border:1px solid var(--line); border-radius:var(--radius-sm); color:var(--tx); font-size:13px; outline:none }
+  .alert-form button { padding:8px 14px; background:var(--ac); border:none; border-radius:var(--radius-sm); color:#fff; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap }
+  #d-refresh { width:100%; margin-top:12px; padding:10px; background:var(--bg-elev); border:1px solid var(--line); border-radius:var(--radius-sm); color:var(--tx2); font-size:13px; font-weight:500; cursor:pointer; transition:all .12s }
+  #d-refresh:hover { border-color:var(--line-strong); color:var(--tx) }
+
+  /* === 详情页移动端 === */
+  @media (max-width: 860px) {
+    .alert-form { flex-direction:column; gap:6px }
+    .alert-form input { width:100% }
+    .alert-form select { width:100% }
+    .alert-form button { width:100%; padding:10px }
+    #d-refresh { font-size:12px; padding:9px }
+    #d-alerts .alert-item { font-size:12px; padding:7px 10px; gap:6px }
+  }
+
   #toast { position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:rgba(22,24,33,.95); border:1px solid var(--line-strong); color:var(--tx); padding:10px 20px; border-radius:var(--radius-sm); font-size:13px; z-index:100; backdrop-filter:blur(10px); animation:toastIn .2s ease }
   @keyframes toastIn { from{opacity:0; transform:translate(-50%, 10px)} to{opacity:1; transform:translateX(-50%)} }
 
