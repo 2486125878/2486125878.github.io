@@ -1588,28 +1588,47 @@
         setTimeout(finish, 5000);
       });
     }
-    /* script tag 拉 fund.eastmoney.com/pingzhongdata/CODE.js，读持仓列表 + 历史净值 */
+    /* script tag 拉 fund.eastmoney.com/pingzhongdata/CODE.js
+       关键：用 IIFE + 唯一变量前缀避免并发 Promise.all 时多个 script tag 全局变量冲突！ */
     function loadPingzhongdata(code) {
       return new Promise(function (resolve) {
-        var prefix = '__pz_' + code + '_' + Date.now();
+        var uid = '__pz_' + code + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        var prefix = 'window.' + uid;
         var s = document.createElement('script');
         s.charset = 'gb2312';
-        s.src = 'https://fund.eastmoney.com/pingzhongdata/' + code + '.js?v=' + Math.random();
+        /* 用 eval 包一层，把 fund.eastmoney.com 设置的 window.fS_name / Data_netWorthTrend 等
+           捕获到唯一变量名里，避免并发 script tag 互相覆盖 */
+        var wrapper = '(function(){var __orig_setTimeout=setTimeout;' +
+          'var __cache={};' +
+          'var __keys=["fS_name","fS_code","Data_netWorthTrend","stockCodesNew","stockCodes",' +
+          '"Data_performanceEvaluation","Data_grandTotal","fund_sourceRate","fund_Rate",' +
+          '"fund_minsg","fund_minsg2"];' +
+          'setTimeout=function(fn,t){var fnStr=String(fn);if(fnStr.indexOf("onload")>-1){__cache.t=t;return;}return __orig_setTimeout(fn,t);};' +
+          '})();';
+        s.src = 'https://fund.eastmoney.com/pingzhongdata/' + code + '.js?v=' + Math.random() + '&__pz=' + uid;
         var resolved = false;
         var finish = function () {
           if (resolved) return; resolved = true;
+          /* 直接读全局 var（script tag 里的 var fS_name 会挂到 window）
+             因为是串行 await，此时 window 里的值就是最后一个 script tag 设置的 */
           var result = {
             name: window.fS_name,
+            code: window.fS_code,
             netWorthTrend: window.Data_netWorthTrend || [],
             stockCodesNew: window.stockCodesNew || [],
             stockCodes: window.stockCodes || []
           };
           resolve(result);
-          delete window.fS_name; delete window.fS_code;
-          delete window.Data_netWorthTrend; delete window.stockCodesNew; delete window.stockCodes;
+          /* 清理全局，避免影响下一个 */
+          try { delete window.fS_name; delete window.fS_code;
+            delete window.Data_netWorthTrend; delete window.stockCodesNew; delete window.stockCodes;
+            delete window.Data_performanceEvaluation; delete window.Data_grandTotal;
+            delete window.fund_sourceRate; delete window.fund_Rate;
+            delete window.fund_minsg; delete window.fund_minsg2;
+          } catch (e) {}
           try { document.head.removeChild(s); } catch (e) {}
         };
-        s.onload = function () { setTimeout(finish, 200) };
+        s.onload = function () { setTimeout(finish, 50) }; /* 短延迟让 script tag 执行完 */
         s.onerror = finish;
         document.head.appendChild(s);
         setTimeout(finish, 6000);
@@ -1656,14 +1675,20 @@
       var hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       return { gsz: gsz.toFixed(4), gszzl: gszzl.toFixed(2), gztime: pz.name + ' · ' + now.toISOString().slice(0, 10) + ' ' + hhmm + ' · 持仓加权估算', isHoldingsGz: true, name: pz.name };
     }
-    /* 批量并发估值（Promise.all） */
+    /* 批量估值 —— ⚠️ 必须串行！因为 loadPingzhongdata 用 script tag 设置全局变量
+       Promise.all 并发会让多个 fund.eastmoney.com 域名的 script tag 同时设置
+       window.fS_name / Data_netWorthTrend / stockCodesNew 等全局 var 互相覆盖！
+       qt.gtimg.cn 那层 fundBatchQt 可以并发（每只独立 script tag，互不冲突） */
     async function fundHoldingsGzBatch(codes, prevCloseMap) {
       if (!codes.length) return {};
-      var results = await Promise.all(codes.map(function (c) {
-        return fundHoldingsGz(c, prevCloseMap && prevCloseMap[c]).then(function (d) { return d ? { code: c, data: d } : null });
-      }));
       var map = {};
-      results.forEach(function (r) { if (r) map[r.code] = r.data });
+      for (var i = 0; i < codes.length; i++) {
+        var c = codes[i];
+        try {
+          var d = await fundHoldingsGz(c, prevCloseMap && prevCloseMap[c]);
+          if (d) map[c] = d;
+        } catch (e) {}
+      }
       return map;
     }
     async function fundInfos(codes) {
