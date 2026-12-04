@@ -1478,8 +1478,8 @@
      * 10次/分钟 免费额度，CORS已开 ACAO:* 前端直接 fetch
      * 留空=不调用，所有用到 apihz 的功能自动降级
      */
-    var APIHZ_ID = '';   // TODO 填你的数字ID，例如 '10000000'
-    var APIHZ_KEY = '';  // TODO 填你的KEY，例如 'abc123def456'
+    var APIHZ_ID = '10024392';
+    var APIHZ_KEY = '30f7e42c4a2f2450c087522a9a9dc4ca';
     var APIHZ_OK = !!(APIHZ_ID && APIHZ_KEY);
     async function fetchApihz(path, params, timeoutMs) {
       if (!APIHZ_OK) throw new Error('apihz 未配置 id/key');
