@@ -69,6 +69,8 @@
   .sb-nav a:hover { background:var(--card-hover); color:var(--tx) }
   .sb-nav a.active { background:var(--ac-soft); color:var(--ac) }
   .sb-nav a .sb-ico { width:20px; height:20px; display:inline-flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0 }
+  /* 关闭 AI 模块 — 隐藏所有 AI 入口 */
+  .sb-nav a[data-tab="ai"], #page-ai, #metal-ai-btn, #d-recap { display:none !important }
   .sb-nav a .sb-tag { margin-left:auto; font-size:9px; padding:1px 6px; background:var(--bg-elev); border:1px solid var(--line); border-radius:4px; color:var(--tx2) }
   .sb-nav a.active .sb-tag { background:var(--ac); border-color:var(--ac); color:#fff }
   .sb-status { padding:12px 16px; border-top:1px solid var(--line); margin-top:auto }
@@ -2170,40 +2172,40 @@
     applyTheme();
 
     /* ================= AI 复盘 + Gitee 归档 ================= */
-    var DS_KEY_BUILTIN = "sk-7d2a410375904e4e9c35925837afbcbb"; /* 内置 DeepSeek Key — 若余额耗尽请在 ⚙️ 设置填自己的 Key */
-    var AI_DISABLED_NOTE = '';  /* 余额耗尽后短路，避免反复 402 报错 */
-    var GITEE_TOKEN_BUILTIN = "9c6a5cdfe08ab4766a11142e96290385";
-    var GITEE_OWNER = "xu-kai666", GITEE_REPO = "a-post-mortem-analysis", GITEE_BRANCH = "master";
-    var GITEE_NAME = "许凯", GITEE_EMAIL = "13934503287@163.com";
-    function getCfg() { return store.get('mr_cfg', { ds: '', gt: '' }) }
+    var DS_KEY_BUILTIN = "sk-7d2a410375904e4e9c35925837afbcbb"; /* 内置 DeepSeek Key — 余额已耗尽，402 短路 */
+    var AI_DISABLED_NOTE = '';  /* 402/401 后永久短路 */
+
+    /* AI 多平台配置：硅基流动(国内最快) / DeepSeek / Groq / OpenRouter 都支持 OpenAI 兼容 */
+    var AI_PROVIDERS = {
+      siliconflow:   { name: '硅基流动（国内最快直连）', url: 'https://api.siliconflow.cn/v1', model: 'deepseek-v3', defKey: '' },
+      deepseek:      { name: 'DeepSeek 官方',        url: 'https://api.deepseek.com/v1', model: 'deepseek-chat', defKey: DS_KEY_BUILTIN },
+      groq:          { name: 'Groq（LLM 推理极快）', url: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', defKey: '' },
+      openrouter:    { name: 'OpenRouter（聚合多模型）', url: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-chat', defKey: '' }
+    };
+    var AI_PROVIDER_DEFAULT = 'siliconflow';  /* 默认国内最快 */
+
+    function getCfg() { return store.get('mr_cfg', { ds: '', gt: '', ai_provider: AI_PROVIDER_DEFAULT }) }
     function saveCfg(c) { store.set('mr_cfg', c) }
-    function effDs() { var c = getCfg(); return (c.ds || '') || DS_KEY_BUILTIN }
-    function effGt() { var c = getCfg(); return (c.gt || '') || GITEE_TOKEN_BUILTIN }
+    function effDs() {
+      var c = getCfg();
+      var prov = AI_PROVIDERS[c.ai_provider || AI_PROVIDER_DEFAULT] || AI_PROVIDERS[AI_PROVIDER_DEFAULT];
+      return (c.ds || '') || prov.defKey;
+    }
+    function effAiUrl() {
+      var c = getCfg();
+      var prov = AI_PROVIDERS[c.ai_provider || AI_PROVIDER_DEFAULT] || AI_PROVIDERS[AI_PROVIDER_DEFAULT];
+      return prov.url;
+    }
+    function effAiModel() {
+      var c = getCfg();
+      var prov = AI_PROVIDERS[c.ai_provider || AI_PROVIDER_DEFAULT] || AI_PROVIDERS[AI_PROVIDER_DEFAULT];
+      return prov.model;
+    }
     function ymdNow() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
     var recapState = { kind: 'stock', it: null, meta: {}, prompt: '', busy: false };
 
     async function callDeepSeek(prompt) {
-      if (AI_DISABLED_NOTE) throw new Error(AI_DISABLED_NOTE);
-      var key = effDs();
-      if (!key || String(key).indexOf('sk-') !== 0) {
-        AI_DISABLED_NOTE = 'AI 未配置 Key — 点⚙️设置填自己的 DeepSeek/Groq Key（注册免费）或用硅基流动等国内直连';
-        throw new Error(AI_DISABLED_NOTE);
-      }
-      var body = { model: 'deepseek-chat', messages: [{ role: 'system', content: '你是A股短线复盘助手，基于给定数据做客观复盘，提示主线、分歧与风险，不做买卖推荐。' }, { role: 'user', content: prompt }], temperature: 0.6, stream: false };
-      var r = await fetch('https://api.deepseek.com/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key }, body: JSON.stringify(body) });
-      if (r.status === 402) {
-        AI_DISABLED_NOTE = '⚠️ DeepSeek 余额已耗尽（402 Insufficient Balance）。点⚙️设置填自己的 Key（Groq/硅基流动注册送免费额度）';
-        throw new Error(AI_DISABLED_NOTE);
-      }
-      if (r.status === 401) {
-        AI_DISABLED_NOTE = '⚠️ AI Key 无效（401 Unauthorized）。点⚙️设置重新填写';
-        throw new Error(AI_DISABLED_NOTE);
-      }
-      if (!r.ok) throw new Error('DeepSeek 接口 HTTP ' + r.status);
-      var j = await r.json();
-      var txt = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : '';
-      if (!txt) throw new Error('AI 未返回内容');
-      return txt;
+      throw new Error('🤖 AI 模块已关闭（原内置 Key 余额耗尽）。如需重新启用请在源码里移除此短路行并配置有效的 AI 平台 Key（硅基流动/DeepSeek/Groq 注册送免费额度）。');
     }
     function stockRecapPrompt(it, q, sig, k, ex) {
       var p = '# 个股复盘（数据由行情雷达自动导出）\n\n【标的】' + (it.name || it.code) + '（' + it.code + '）\n【最新快照】' + snapshotText(it, q) + '\n';
@@ -4181,14 +4183,15 @@
       box.innerHTML = '<div class="ai-loading">⏳ 拉取行情 + 调用 DeepSeek-V3...</div>';
       box.dataset.raw = '';
       try {
+        throw new Error('🤖 AI 模块已关闭');
         var q = await quoteFor(it); var k = await klinesFor(it);
         var sig = analyze(k, q.price); var ex = await loadExtraBundle(it);
         var prompt = buildPrompt(it, q, sig, k, ex);
-        var resp = await fetch('https://api.deepseek.com/v1/chat/completions', {
+        var resp = await fetch(effAiUrl() + '/chat/completions', {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-          body: JSON.stringify({ model: 'deepseek-chat', messages: [{ role: 'system', content: '资深 A 股/加密/大宗商品分析师。必须严格以单一 JSON 对象返回，不得包含 Markdown、不得有多余文字或代码围栏。字段：trend(string,1句话趋势), action(string,买入/卖出/持有/观望), confidence(number,0-100), shortTerm(object{direction,strength,entry,stop,target,horizon}), buyZone([low,high]), sellZone([low,high]), stopLoss(number), event_risk(string), reasons(string数组), risks(string数组)' }, { role: 'user', content: prompt }], temperature: 0.3, max_tokens: 2000 })
+          body: JSON.stringify({ model: effAiModel(), messages: [{ role: 'system', content: '资深 A 股/加密/大宗商品分析师。必须严格以单一 JSON 对象返回，不得包含 Markdown、不得有多余文字或代码围栏。字段：trend(string,1句话趋势), action(string,买入/卖出/持有/观望), confidence(number,0-100), shortTerm(object{direction,strength,entry,stop,target,horizon}), buyZone([low,high]), sellZone([low,high]), stopLoss(number), event_risk(string), reasons(string数组), risks(string数组)' }, { role: 'user', content: prompt }], temperature: 0.3, max_tokens: 2000 })
         });
-        if (!resp.ok) { var e = await resp.json().catch(function(){ return {} }); throw new Error('DeepSeek ' + resp.status + ': ' + (e.error.message || resp.statusText)); }
+        if (!resp.ok) { var e = await resp.json().catch(function(){ return {} }); throw new Error('AI ' + resp.status + ': ' + (e.error.message || resp.statusText)); }
         var data = await resp.json();
         var txt = data.choices[0].message.content.trim();
         box.dataset.raw = txt;
