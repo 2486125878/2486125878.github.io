@@ -754,6 +754,10 @@
           <div class="sec-title" style="margin-top:0" data-inspector-id="html:1c397fa9:72">实物金银现货参考价</div>
           <div id="metal-spot-body" class="loading" data-inspector-id="html:1c397fa9:73">加载现货金/银价…</div>
         </div>
+        <div class="sig-card" id="metal-sge-card" style="display:none">
+          <div class="sec-title" style="margin-top:0">🏦 上海黄金交易所延时行情（apihz）</div>
+          <div id="metal-sge-body" class="loading">等待加载…</div>
+        </div>
 
         <div class="sig-card">
           <div class="sec-title" style="margin-top:0;display:flex;align-items:center;gap:8px">🔮 金银展望 · 规则打分 <button class="btn btn-sm" id="metal-ai-btn" style="margin-left:auto;padding:4px 12px">🤖 AI 展望（手动）</button></div>
@@ -1467,6 +1471,90 @@
         });
       }
       return go();
+    }
+
+    /* ================= apihz 接口盒子配置 =================
+     * 注册 https://www.apihz.cn → 登录点头像 → 个人资料 → 拿数字ID和KEY
+     * 10次/分钟 免费额度，CORS已开 ACAO:* 前端直接 fetch
+     * 留空=不调用，所有用到 apihz 的功能自动降级
+     */
+    var APIHZ_ID = '';   // TODO 填你的数字ID，例如 '10000000'
+    var APIHZ_KEY = '';  // TODO 填你的KEY，例如 'abc123def456'
+    var APIHZ_OK = !!(APIHZ_ID && APIHZ_KEY);
+    async function fetchApihz(path, params, timeoutMs) {
+      if (!APIHZ_OK) throw new Error('apihz 未配置 id/key');
+      timeoutMs = timeoutMs || 10000;
+      var qs = 'id=' + encodeURIComponent(APIHZ_ID) + '&key=' + encodeURIComponent(APIHZ_KEY);
+      if (params) for (var k in params) { if (params[k] != null) qs += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]) }
+      var ctl = new AbortController();
+      var t = setTimeout(function () { ctl.abort() }, timeoutMs);
+      try {
+        var r = await fetch('https://cn.apihz.cn/' + path + '?' + qs, { signal: ctl.signal });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return await r.json();
+      } finally { clearTimeout(t) }
+    }
+
+    /* ============ 上海黄金交易所延时行情（apihz goldshnew.php） ============
+     * 返回 data[]: [{合约, 最新价, 最高价, 最低价, 开盘价}]
+     * 主要合约: Au99.99 / Au(T+D) / Au(T+N1) / mAu(T+D) / Ag(T+D) / Ag99.99 / Pt99.95
+     */
+    var _sgeCache = null, _sgeTs = 0;
+    async function fetchSGE(force) {
+      if (_sgeCache && !force && Date.now() - _sgeTs < 5 * 60 * 1000) return _sgeCache;
+      var j = await fetchApihz('api/jinrong/goldshnew.php');
+      if (!j || j.code !== 200 || !Array.isArray(j.data)) throw new Error((j && j.msg) || '上金所接口失败');
+      _sgeCache = j.data;
+      _sgeTs = Date.now();
+      return j.data;
+    }
+    function renderSGE(box, data) {
+      /* 筛选核心合约 + 格式化 */
+      var want = ['Au99.99', 'Au(T+D)', 'mAu(T+D)', 'Ag(T+D)', 'Ag99.99', 'Pt99.95'];
+      var rows = data.filter(function (x) { return want.indexOf(x['合约']) >= 0 }).map(function (x) {
+        var last = parseFloat(x['最新价']), hi = parseFloat(x['最高价']), lo = parseFloat(x['最低价']), op = parseFloat(x['开盘价']);
+        var prev = op; /* 上金所接口没给昨收，用开盘价估一个 */
+        var pct = prev > 0 ? (last - prev) / prev * 100 : 0;
+        return { name: x['合约'], last: last, hi: hi, lo: lo, op: op, pct: pct };
+      });
+      var h = '<div class="d-grid">';
+      rows.forEach(function (r) {
+        h += cellHtml(r.name, fmtN(r.last) + ' <span class="' + pctCls(r.pct) + '">' + fmtPct(r.pct) + '</span>'
+          + '<br><span class="row-sub">开 ' + fmtN(r.op) + ' · 高 ' + fmtN(r.hi) + ' · 低 ' + fmtN(r.lo) + '</span>');
+      });
+      h += '</div>';
+      h += '<div class="row-sub" style="margin-top:8px">上金所每 5 分钟同步 · 数据由接口盒子转发 · 仅 Au/Ag/Pt 主力合约 · <b>以柜台报价为准</b></div>';
+      box.innerHTML = h;
+    }
+
+    /* ============ 动态股票代码列表（apihz） ============
+     * 拉取上证/深证/北交所全部 A 股代码，补充 HOT_STOCKS 做自选候选
+     * 接口免费版限制 10次/分钟，上证约 20+ 页，深证 20+ 页，北交所 2+ 页
+     * 策略：只拉 zb=1 (主板A股) + 不翻页，只取第一页 20 条做"热门候选"
+     */
+    var _stockDict = null; /* { 'sh600519': '贵州茅台', 'sz000001': '平安银行', ... } */
+    async function bootstrapStockDict() {
+      if (!APIHZ_OK) return null;
+      if (_stockDict) return _stockDict;
+      try {
+        var dict = {};
+        /* 上证主板前20 */
+        var j1 = await fetchApihz('api/jinrong/gpszcodelist.php', { zb: 1, page: 1 });
+        if (j1 && j1.code === 200 && j1.datas) j1.datas.forEach(function (x) { dict['sh' + x.a] = x.jc });
+        /* 深证主板前20 */
+        var j2 = await fetchApihz('api/jinrong/gpshzcodelist.php', { zb: 1, page: 1 });
+        if (j2 && j2.code === 200 && j2.datas) j2.datas.forEach(function (x) {
+          var code = x.a;
+          var prefix = code.charAt(0) === '3' || code.charAt(0) === '0' ? 'sz' : 'sh';
+          dict[prefix + code] = x.jc;
+        });
+        _stockDict = dict;
+        console.log('[apihz] 股票代码字典初始化完成，共 ' + Object.keys(dict).length + ' 条');
+        return dict;
+      } catch (e) {
+        console.warn('[apihz] 股票代码列表拉取失败：', e.message || e);
+        return null;
+      }
     }
 
     /* ================= 标的与预设 ================= */
@@ -4975,7 +5063,7 @@
      *   - K线 canvas 重绘：只在周期切换/窗口 resize 时触发，不轮询
      *   - 详情页 15s 刷新行情（减少请求量）
      */
-    var hub = { stock: 0, coin: 0, fund: 0, gold: 0, mfx: 0, mecon: 0, mglobal: 0, zt: 0, concept: 0, hotmoney: 0, link: 0, forecast: 0, spot: 0, flow: 0 };
+    var hub = { stock: 0, coin: 0, fund: 0, gold: 0, mfx: 0, mecon: 0, mglobal: 0, zt: 0, concept: 0, hotmoney: 0, link: 0, forecast: 0, spot: 0, flow: 0, sge: 0 };
     /* 模块刷新频率（毫秒） */
     var FREQ = {
       QT_FAST: 3000,       /* A股实时：东财/腾讯，3秒一跳 */
@@ -5029,6 +5117,14 @@
         if (state.tab === 'metal' && now - hub.gold > FREQ.SPOT) { hub.gold = now; refreshGlobalGold() }
         if (state.tab === 'metal' && now - paxgLastPoll >= 3000) { paxgLastPoll = now; paxgFlowPoll().then(function () { try { renderLiveAdvice() } catch (e) { } }).catch(function () { }) }
         if (state.tab === 'metal' && now - (hub.mls || 0) > FREQ.METAL_LS) { hub.mls = now; refreshMetalLS() }
+        /* 上金所延时行情 —— apihz 转发，5分钟/次（接口本身5分钟同步） */
+        if (APIHZ_OK && state.tab === 'metal' && now - hub.sge > 300000) {
+          hub.sge = now;
+          var card = $('metal-sge-card'), body = $('metal-sge-body');
+          if (card && card.style.display === 'none') card.style.display = '';
+          if (body) body.textContent = '刷新中…';
+          fetchSGE(true).then(function (data) { if (body) renderSGE(body, data) }).catch(function (e) { if (body) body.textContent = '上金所加载失败：' + (e.message || e) });
+        }
 
         /* ========== 资讯 / 云图 / 板块联动 ========== */
         if (state.tab === 'news' && now - newsState.lastPoll > FREQ.NEWS) { newsState.lastPoll = now; refreshNews() }
@@ -5915,6 +6011,22 @@
     window.addEventListener('scroll', function () { }, { passive: true });
     renderStockPage(); renderFundPage(); renderCoinPage(); renderMetalPage();
     switchTab('watch');
+    /* ============ apihz 后台初始化 ============
+     * 页面加载 5 秒后（不阻塞首屏）异步拉：
+     *   1. 上金所首日行情缓存
+     *   2. 上证/深证主板股票代码字典（补充自选候选）
+     * 全部 try/catch 包着，APIHZ_OK=false 或接口挂了都不影响主流程
+     */
+    setTimeout(function () {
+      if (!APIHZ_OK) return;
+      /* 上金所首拉 */
+      fetchSGE().then(function () {
+        var card = $('metal-sge-card'), body = $('metal-sge-body');
+        if (card && body && body.innerHTML.indexOf('加载中') >= 0) { card.style.display = ''; renderSGE(body, _sgeCache) }
+      }).catch(function () { /* 等用户切到 metal tab 再拉 */ });
+      /* 股票代码字典首拉 */
+      bootstrapStockDict();
+    }, 5000);
   </script>
   <!-- ============ 访问密码保护 ============ -->
   <script>
