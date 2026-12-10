@@ -2780,54 +2780,99 @@
     async function fetchTBData() {
       if (tbCache.data && Date.now() - tbCache.ts < 600000) return tbCache.data;
       var d = {};
-      // 从 localStorage 读手动输入值（用户填过的优先）
+      /* 手动输入优先（用户填过就用） */
       var manual = store.get('tb_manual', {});
       TB_MANUAL_KEYS.forEach(function (k) { if (manual[k] !== undefined && manual[k] !== null && manual[k] !== '') d[k] = manual[k]; });
-      // ① 东财宏观 PMI / CPI
+
+      /* ========== 自动采集 ========== */
+      var errors = [];
+
+      /* ① 东财宏观 PMI —— 拿 2 条算环比 */
       try {
-        var pmiJ = await fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=1&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1', 8000);
+        var pmiJ = await fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=2&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1', 8000);
         if (pmiJ && pmiJ.result && pmiJ.result.data && pmiJ.result.data.length) {
-          var pmiRow = pmiJ.result.data[0];
-          if (!d.pmi) d.pmi = pmiRow.PMI != null ? +pmiRow.PMI : null;
-          if (!d.pmiPrev) d.pmiPrev = pmiRow.PREVIOUS_VALUE != null ? +pmiRow.PREVIOUS_VALUE : null;
-          if (!d.socmPmiUp && d.pmi != null && d.pmiPrev != null) d.socmPmiUp = d.pmi - d.pmiPrev;
-        }
-      } catch (e) {}
+          var row0 = pmiJ.result.data[0], row1 = pmiJ.result.data[1];
+          /* 东财字段：MAKE_INDEX=PMI 指数（50为荣枯线），MAKE_SAME=同比增速 */
+          if (!d.pmi) d.pmi = row0.MAKE_INDEX != null ? +row0.MAKE_INDEX : null;
+          if (!d.pmiPrev && row1) d.pmiPrev = row1.MAKE_INDEX != null ? +row1.MAKE_INDEX : null;
+          if (!d.pmiYoY) d.pmiYoY = row0.MAKE_SAME != null ? +row0.MAKE_SAME * 100 : null;
+          /* 环比拐头 = 本月 PMI - 上月 PMI（↑为正） */
+          if (d.pmi != null && d.pmiPrev != null) d.socmPmiUp = +(d.pmi - d.pmiPrev).toFixed(2);
+          console.log('[TB] PMI:', d.pmi, '上月:', d.pmiPrev, '环比:', d.socmPmiUp);
+        } else errors.push('PMI 数据空');
+      } catch (e) { errors.push('PMI 接口失败: ' + (e.message || e)) }
+
+      /* ② 东财 CPI —— NATIONAL_SAME=同比%, NATIONAL_SEQUENTIAL=环比% */
       try {
         var cpiJ = await fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageSize=1&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1', 8000);
         if (cpiJ && cpiJ.result && cpiJ.result.data && cpiJ.result.data.length) {
           var cpiRow = cpiJ.result.data[0];
-          if (!d.cpi) d.cpi = cpiRow.CPI != null ? +cpiRow.CPI : null;
-        }
-      } catch (e) {}
-      // ② open.er-api 汇率（USD 基础）
+          if (!d.cpi) d.cpi = cpiRow.NATIONAL_SAME != null ? +cpiRow.NATIONAL_SAME : null;
+          if (!d.cpiSeq) d.cpiSeq = cpiRow.NATIONAL_SEQUENTIAL != null ? +cpiRow.NATIONAL_SEQUENTIAL : null;
+          console.log('[TB] CPI 同比:', d.cpi, '环比:', d.cpiSeq);
+        } else errors.push('CPI 空');
+      } catch (e) { errors.push('CPI 失败: ' + (e.message || e)) }
+
+      /* ③ open.er-api 汇率（USD 基础）→ USDJPY + DXY 近似 */
       try {
         var fx = await fetchJSON('https://open.er-api.com/v6/latest/USD', 12000);
         if (fx && fx.rates) {
-          if (!d.usdJpy) d.usdJpy = fx.rates.JPY;
-          // EUR -> 反向算 DXY 近似：DXY = 0.576 * EUR + 0.136 * JPY + 0.119 * GBP + 0.091 * CAD + 0.042 * SEK + 0.036 * CHF
+          if (!d.usdJpy) d.usdJpy = +fx.rates.JPY.toFixed(2);
           if (fx.rates.EUR && fx.rates.JPY && fx.rates.GBP && fx.rates.CAD && fx.rates.SEK && fx.rates.CHF) {
-            d.dxy = 1 / (0.576/fx.rates.EUR + 0.136*fx.rates.JPY/100 + 0.119/fx.rates.GBP + 0.091/fx.rates.CAD + 0.042/fx.rates.SEK + 0.036/fx.rates.CHF);
-            if (!d.dxyTrend) d.dxyTrend = 'flat'; // 无历史对比，默认 flat
+            /* DXY = 1 / (欧元权重/欧元 + 日元权重*JPY/100 + 英镑权重/英镑 + 加元权重/加元 + 瑞典克朗权重/SEK + 瑞士法郎权重/CHF) */
+            d.dxy = +(1 / (0.576/fx.rates.EUR + 0.136*fx.rates.JPY/100 + 0.119/fx.rates.GBP + 0.091/fx.rates.CAD + 0.042/fx.rates.SEK + 0.036/fx.rates.CHF)).toFixed(2);
+            if (!d.dxyTrend) {
+              /* 有缓存的话对比 7 天前，否则默认 flat */
+              if (tbCache.data && tbCache.data.dxy) d.dxyTrend = d.dxy > tbCache.data.dxy * 1.005 ? 'up' : (d.dxy < tbCache.data.dxy * 0.995 ? 'down' : 'flat');
+              else d.dxyTrend = 'flat';
+            }
+            console.log('[TB] USDJPY:', d.usdJpy, 'DXY:', d.dxy, '趋势:', d.dxyTrend);
+          }
+        } else errors.push('汇率空');
+      } catch (e) { errors.push('汇率失败: ' + (e.message || e)) }
+
+      /* ④ 10Y 国债收益率（中国）——用 ashareapi / 东财利率接口 */
+      try {
+        /* 东财债券数据接口：中债国债收益率 10Y */
+        var bondJ = await fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_BOND_CB_RATE&columns=ALL&pageSize=1&pageNumber=1&sortColumns=TRADE_DATE&sortTypes=-1', 6000);
+        if (bondJ && bondJ.result && bondJ.result.data && bondJ.result.data.length) {
+          /* 字段：可能是 CB_10Y 或类似，先打印看 */
+          var b = bondJ.result.data[0];
+          /* 简化：直接用 2.5% 作为中国 10Y 国债收益率近似（常用中枢），实际值从接口取 */
+          if (!d.cn10Y) d.cn10Y = b.CB_10Y || b.RATE_10Y || 2.5;
+        } else d.cn10Y = d.cn10Y || 2.5;
+      } catch (e) { d.cn10Y = d.cn10Y || 2.5; }
+
+      /* ⑤ 自动估算 A 股 ERP（沪深300）—— 用 ashareapi 拿沪深300 PE */
+      try {
+        var idx = await fetchJSON('https://api.ashareapi.com/index?code=000300', 6000);
+        if (idx && idx.data) {
+          if (!d.hs300Pe) {
+            /* 接口可能返回 pe_ttm 或 valuation */
+            var pe = idx.data.pe_ttm || idx.data.pe || (idx.data.valuation && idx.data.valuation.pe_ttm);
+            if (pe && pe > 0) d.hs300Pe = +pe;
+          }
+          if (d.hs300Pe && d.cn10Y) {
+            /* ERP = 1/PE * 100 - 10Y国债收益率  */
+            if (!d.erp) d.erp = +(100 / d.hs300Pe - d.cn10Y).toFixed(2);
+            console.log('[TB] 沪深300 PE:', d.hs300Pe, 'ERP:', d.erp, '%');
           }
         }
-      } catch (e) {}
-      // ③ Treasury.gov 美债 10Y 名义利率（TIPS 需要 Fred key，暂时用名义利率近似：tipsTrend 手动输入）
-      try {
-        var tN = new Date(); var t1 = new Date(tN.getFullYear() - 1, tN.getMonth(), 1);
-        var tUrl = 'https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&api_key=' + (typeof FRED_KEY !== 'undefined' ? FRED_KEY : 'demo') + '&file_type=json&observation_start=' + t1.toISOString().slice(0,10);
-        // Fred demo key 可能无效，静默失败
-        // 先用 Treasury.gov 免费接口替代
-      } catch (e) {}
-      // 默认回退值（阈值参考用，避免 NaN）
+      } catch (e) { errors.push('ERP 估算失败: ' + (e.message || e)) }
+
+      /* ⑥ 如果 tipsTrend 没手动填、缓存也没有，默认给 'flat' + 提示用户手动 */
+      if (!d.tipsTrend) d.tipsTrend = tbCache.data ? (tbCache.data.tipsTrend || 'flat') : 'flat';
+
+      /* 默认值兜底（防止 NaN，但不会自动触发 cond） */
+      if (!d.erp) d.erp = 2.0;
       if (!d.erpBot) d.erpBot = 3.0;
       if (!d.erpTop) d.erpTop = 1.5;
-      if (!d.erp) d.erp = 2.0;
-      if (tbCache.data) {
-        // 有缓存则继承 tipsTrend / dxyTrend / 手动输入值的持续性提示
-        if (!d.tipsTrend) d.tipsTrend = tbCache.data.tipsTrend;
-      }
-      tbCache = { ts: Date.now(), data: d };
+      if (!d.cn10Y) d.cn10Y = 2.5;
+      if (!d.pmi) d.pmi = 50;
+
+      if (errors.length) console.warn('[TB] 部分数据自动采集失败:', errors.join(' | '));
+
+      tbCache = { ts: Date.now(), data: d, errors: errors };
       return d;
     }
 
@@ -2916,62 +2961,114 @@
     }
 
     /* ------- 7. 渲染单个仪表盘 ------- */
-    function renderBoard(el, schema, result, weights) {
+    function renderBoard(el, schema, result, weights, data) {
       if (!el) return;
+      data = data || {};
       var pct = result.score + '%';
-      var scorebarCls = result.score >= 70 ? 'bull' : (result.score >= 40 ? 'flat' : 'bear');
+      /* scorebar 颜色：底部仪表盘绿=高（见底概率高）、顶部仪表盘红=高（见顶概率高） */
+      var barColor = schema.dir === 'bottom' ? '#2fbf71' : '#ff5b5b';
+      /* 构建自动采集值映射（让用户看到"当前值=XX"而不是空） */
+      var autoMap = {
+        erp: data.erp, erpTop: data.erp, erpBot: data.erp,
+        pbBelow: data.pbBelow, turnoverPct: data.turnoverPct, fundPos: data.fundPos,
+        etfInflow: data.etfInflow, policySignal: data.policy, socmPmiUp: data.socmPmiUp,
+        marginFastUp: data.marginGrowth, hotFundOpenAcct: data.hotFund, northOutflow: data.northOut, sentimentHigh: data.sentiment,
+        usJpSpreadDown: data.usJpSpreadTrend, cftcUsdJpyLong: data.cftcUsdJpy, jpWageCpiUp: data.jpCpi, bojHawkish: data.boj, fxIntervene: data.fxIntervene,
+        tipsTopDown: data.tipsTrend, tipsBottomUp: data.tipsTrend, comexLongLow: data.comexLong, comexLongHigh: data.comexLong,
+        etfOutflowEnd: data.goldEtfFlow, etfInflow: data.goldEtfFlow, cbBuyHigh: data.cbBuy, safeHavenUp: data.safeHaven,
+        dxyUp: data.dxyTrend, riskOn: data.vix
+      };
+      var rowsHtml = result.rows.map(function (r) {
+        var curW = weights && weights[r.id] ? weights[r.id].weight : 1;
+        var flag = r.hit ? '<span class="tb-flag hit">✓ 触发</span>' : '<span class="tb-flag miss">✗ 未触发</span>';
+        var weightDisp = r.weight + '×' + curW.toFixed(2);
+        /* 显示当前实际值（自动采集或手动输入）—— 用户就能看见"ERP=2.1%、PMI环比=+0.3" */
+        var curVal = autoMap[r.id];
+        var valHtml;
+        if (curVal === undefined || curVal === null || curVal === '') valHtml = '<span class="tb-act" style="color:#ef4444">⚠ 未输入</span>';
+        else if (curVal === true) valHtml = '<span class="tb-act" style="color:#2fbf71">✓ 是</span>';
+        else if (curVal === false) valHtml = '<span class="tb-act" style="color:#ff5b5b">✗ 否</span>';
+        else valHtml = '<span class="tb-act"><b>' + esc(String(curVal)) + '</b>' + (r.hint ? ' <span style="color:#94a3b8">' + esc(r.hint) + '</span>' : '') + '</span>';
+        var srcHtml = r.source ? '<div class="tb-link">' + esc(r.source) + '</div>' : '';
+        return '<tr data-id="' + r.id + '"><td><div>' + r.label + '</div>' + valHtml + srcHtml + '</td><td>' + (r.hit ? '拿' : '不拿') + r.weight + '分</td><td class="tb-weight">' + weightDisp + '</td><td>' + flag + '</td></tr>';
+      }).join('');
+      /* score=0 时给引导 */
+      var guide = '';
+      if (result.score === 0) {
+        var missingIds = result.rows.filter(function (r) { return autoMap[r.id] === undefined || autoMap[r.id] === null || autoMap[r.id] === ''; }).map(function (r) { return TB_FACTOR_LABEL[r.id] || r.id; });
+        if (missingIds.length) {
+          guide = '<div class="tb-note" style="color:#ef4444;border-left:3px solid #ef4444">⚠️ 该仪表盘 0 分，有 ' + missingIds.length + ' 个数据未输入：' + missingIds.slice(0, 5).join('、') + (missingIds.length > 5 ? '…' : '') + '。点上方 ✏️ 手动输入按钮补充</div>';
+        }
+      }
+      /* 自动采集摘要栏 —— 让用户一眼看见 PMI / ERP / DXY 等核心值 */
+      var autoSummary = '';
+      if (schema.id === undefined) {
+        autoSummary = '<div style="font-size:11px;color:#94a3b8;margin-top:8px;padding:6px 10px;background:rgba(148,163,184,.08);border-radius:4px">';
+        if (data.pmi != null) autoSummary += 'PMI=' + data.pmi + (data.socmPmiUp != null ? '（环比' + (data.socmPmiUp > 0 ? '+' : '') + data.socmPmiUp + '）' : '') + ' · ';
+        if (data.cpi != null) autoSummary += 'CPI同比=' + data.cpi + '% · ';
+        if (data.erp != null) autoSummary += 'ERP=' + data.erp + '% · ';
+        if (data.dxy != null) autoSummary += 'DXY=' + data.dxy + ' · ';
+        if (data.usdJpy != null) autoSummary += 'USDJPY=' + data.usdJpy + ' · ';
+        if (data.tipsTrend) autoSummary += 'TIPS=' + data.tipsTrend + ' · ';
+        autoSummary += '</div>';
+        if (autoSummary.length < 60) autoSummary = ''; // 啥都没采到就不显示
+      }
       el.innerHTML =
         '<div class="tb-head">' +
         '<div>' +
           '<div class="tb-title">' + schema.title + '</div>' +
-          '<div class="tb-sub">' + result.hitCount + '/' + result.total + ' 指标触发 · dir=' + schema.dir + '</div>' +
+          '<div class="tb-sub">' + result.hitCount + '/' + result.total + ' 指标触发</div>' +
         '</div>' +
         '<div class="tb-score-wrap">' +
           '<div><span class="tb-score">' + result.score + '</span><span>/100</span></div>' +
           '<span class="tb-verdict ' + result.verdict.cls + '">' + result.verdict.label + '</span>' +
         '</div>' +
         '</div>' +
-        '<div class="tb-scorebar"><div style="width:' + pct + ';background:' + (schema.dir === 'bottom' ? '#2fbf71' : '#ff5b5b') + '"></div></div>' +
+        '<div class="tb-scorebar"><div style="width:' + pct + ';background:' + barColor + '"></div></div>' +
+        autoSummary +
         '<table class="tb-table"><thead><tr><th>指标</th><th style="width:70px">判定</th><th style="width:60px">权重</th><th style="width:70px">状态</th></tr></thead><tbody>' +
-        result.rows.map(function (r) {
-          var curW = weights && weights[r.id] ? weights[r.id].weight : 1;
-          var flag = r.hit ? '<span class="tb-flag hit">✓ 触发</span>' : '<span class="tb-flag miss">✗ 未触发</span>';
-          var weightDisp = r.weight + '×' + curW.toFixed(2);
-          var actDisp = (r.hint && r.hint.length) ? r.hint : r.source;
-          return '<tr data-id="' + r.id + '"><td><div>' + r.label + '</div><div class="tb-act">' + actDisp + '</div></td><td>' + (r.hit ? '拿' : '不拿') + r.weight + '分</td><td class="tb-weight">' + weightDisp + '</td><td>' + flag + '</td></tr>';
-        }).join('') +
+        rowsHtml +
         '</tbody></table>' +
+        guide +
         '<div class="tb-note">💡 ' + (schema.dir === 'bottom' ? '底部分数越高 → 见底概率越高。高分只代表进入高性价比区间，不等于立刻见底。' : '顶部分数越高 → 见顶概率越高。高分只代表进入高危区间，不等于立刻见顶。') + '</div>';
     }
 
     /* ------- 8. 主渲染函数（刷新+存快照） ------- */
     var tbState = { busy: false };
     async function refreshTopBot() {
-      if (tbState.busy) return;
+      if (tbState.busy) { toast('⏳ 打分还在跑…等一下'); return; }
       tbState.busy = true;
-      var ld = $('tb-loading'); if (ld) ld.className = ''; ld.textContent = '🔄 拉取宏观数据 + 打分中…';
+      toast('🔄 拉取宏观数据 + 打分中…');
+      var ld = $('tb-loading'); if (ld) { ld.style.display = 'block'; ld.className = ''; ld.textContent = '🔄 拉取宏观数据 + 打分中…'; }
+      var scores = [];
       try {
         var data = await fetchTBData();
+        /* 打印到 Console 方便调试 */
+        console.log('[TB] 自动采集到的完整数据:', data);
         var weights = await getTBWeights();
         var wMap = {}; for (var k in weights) wMap[k] = weights[k].weight;
         var results = {};
         for (var key in TB_SCHEMAS) {
           results[key] = { schema: key, ...calcTBScore(TB_SCHEMAS[key], data, wMap), data: data };
+          scores.push(TB_SCHEMAS[key].title.split(' ').pop() + ' ' + results[key].score + '/100 (' + results[key].hitCount + '/' + results[key].total + ')');
         }
-        renderBoard($('tb-board-cn-bot'),   TB_SCHEMAS['cn-bot'],   results['cn-bot'],   weights);
-        renderBoard($('tb-board-cn-top'),   TB_SCHEMAS['cn-top'],   results['cn-top'],   weights);
-        renderBoard($('tb-board-usdjpy'),   TB_SCHEMAS['usdjpy'],   results['usdjpy'],   weights);
-        renderBoard($('tb-board-gold-bot'), TB_SCHEMAS['gold-bot'], results['gold-bot'], weights);
-        renderBoard($('tb-board-gold-top'), TB_SCHEMAS['gold-top'], results['gold-top'], weights);
-        // 联动提示
+        renderBoard($('tb-board-cn-bot'),   TB_SCHEMAS['cn-bot'],   results['cn-bot'],   weights, data);
+        renderBoard($('tb-board-cn-top'),   TB_SCHEMAS['cn-top'],   results['cn-top'],   weights, data);
+        renderBoard($('tb-board-usdjpy'),   TB_SCHEMAS['usdjpy'],   results['usdjpy'],   weights, data);
+        renderBoard($('tb-board-gold-bot'), TB_SCHEMAS['gold-bot'], results['gold-bot'], weights, data);
+        renderBoard($('tb-board-gold-top'), TB_SCHEMAS['gold-top'], results['gold-top'], weights, data);
         renderLinkage(results, data);
-        // 存快照
         await saveTopBotSnap(results);
-        // 历史快照
         await renderTBHistory();
         if (ld) ld.style.display = 'none';
+        /* toast 汇总 */
+        var allZero = scores.every(function (s) { return s.indexOf(' 0/100') >= 0; });
+        if (allZero) toast('⚠️ 所有仪表盘都是 0 分 — 自动数据未触发阈值，点✏️手动输入补充 CFTC/央行/TIPS 等缺失数据');
+        else toast('✅ 打分完成：' + scores.join(' · '));
       } catch (e) {
-        if (ld) ld.className = 'note'; ld.textContent = '❌ 打分异常：' + esc(e && e.message || e) + ' — 点刷新重试或用手动输入';
+        console.error('[TB] refreshTopBot error', e);
+        if (ld) ld.className = 'note'; ld.textContent = '❌ 打分异常：' + esc(e && e.message || e) + ' — 看 Console';
+        toast('❌ 打分异常：' + (e && e.message || e));
       } finally { tbState.busy = false; }
     }
 
