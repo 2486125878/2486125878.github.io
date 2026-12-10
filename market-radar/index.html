@@ -3098,36 +3098,51 @@
     // switchTab 里 topbot 触发刷新（已经在下方 switchTab 中 if(tab==='topbot') refreshTopBot 覆盖，这里防重复）
 
     /* ------- 14. 复盘联动顶底权重 ------- */
-    // 在 reviewBackfill 里已经调用 bumpLockWeights，这里挂一个全局 hook：当三锁命中判定完成后，如果当日顶底快照存在，则也 bump 顶底因子
+    // 在 reviewBackfill 之后调用：只看已经回填完成的快照（status=done，有 hitDir），
+    // 按快照日期匹配当日顶底仪表盘打分，对当日触发的因子权重 ±0.05
     async function reviewTBBackfill() {
       var snaps = await snapAll();
       var today = ts2date(Date.now());
-      var pending = snaps.filter(function (x) { return x.status === 'pending' && x.date < today });
-      if (!pending.length) return;
+      /* 只看已回填（有 hitDir）且 date <= today 的快照；此时 status 已是 done，之前 filter pending 永远空 */
+      var doneSnaps = snaps.filter(function (x) { return x.hitDir != null && x.date <= today });
+      if (!doneSnaps.length) return;
       var tbSnaps = await tbSnapAll();
       var byDateSchema = {};
       tbSnaps.forEach(function (s) { if (!byDateSchema[s.date]) byDateSchema[s.date] = {}; byDateSchema[s.date][s.schema] = s; });
-      for (var i = 0; i < pending.length; i++) {
-        var s = pending[i];
+      var bumped = 0;
+      for (var i = 0; i < doneSnaps.length; i++) {
+        var s = doneSnaps[i];
         var d = s.date;
-        if (s.hitDir == null || !s.locks) continue;
-        // 方向命中 → 如果今日 A股底部/顶部 仪表盘存在且分数≥50，则 bump 对应因子
         var dateSnaps = byDateSchema[d];
-        if (!dateSnaps) continue;
+        if (!dateSnaps) continue; // 当天没有顶底仪表盘快照就跳过
+        // 方向命中=true 且 A股底部仪表盘 ≥50 分 → bump 底部触发因子权重 ↑
         if (s.hitDir === true && dateSnaps['cn-bot'] && dateSnaps['cn-bot'].score >= 50) {
-          await bumpTBWeights('cn-bot', TB_SCHEMAS['cn-bot'].factors.filter(function(f){ return dateSnaps['cn-bot'].rows.find(function(r){ return r.id === f.id }) && dateSnaps['cn-bot'].rows.find(function(r){ return r.id === f.id }).hit; }).map(function(f){ return f.id; }), true);
+          var ids = TB_SCHEMAS['cn-bot'].factors.filter(function (f) {
+            var r = dateSnaps['cn-bot'].rows.find(function (x) { return x.id === f.id });
+            return r && r.hit;
+          }).map(function (f) { return f.id });
+          if (ids.length) { await bumpTBWeights('cn-bot', ids, true); bumped++; }
         }
+        // 方向命中=true 且 A股顶部仪表盘 ≥50 分 → bump 顶部触发因子权重 ↑
         if (s.hitDir === true && dateSnaps['cn-top'] && dateSnaps['cn-top'].score >= 50) {
-          await bumpTBWeights('cn-top', TB_SCHEMAS['cn-top'].factors.filter(function(f){ return dateSnaps['cn-top'].rows.find(function(r){ return r.id === f.id }) && dateSnaps['cn-top'].rows.find(function(r){ return r.id === f.id }).hit; }).map(function(f){ return f.id; }), true);
+          var ids2 = TB_SCHEMAS['cn-top'].factors.filter(function (f) {
+            var r = dateSnaps['cn-top'].rows.find(function (x) { return x.id === f.id });
+            return r && r.hit;
+          }).map(function (f) { return f.id });
+          if (ids2.length) { await bumpTBWeights('cn-top', ids2, true); bumped++; }
         }
+        // 方向命中=false 但 A股顶部 ≥50 → bump 顶部触发因子权重 ↓（矛盾：顶部高分却跌了，因子失效）
         if (s.hitDir === false && dateSnaps['cn-top'] && dateSnaps['cn-top'].score >= 50) {
-          await bumpTBWeights('cn-top', TB_SCHEMAS['cn-top'].factors.filter(function(f){ return dateSnaps['cn-top'].rows.find(function(r){ return r.id === f.id }) && dateSnaps['cn-top'].rows.find(function(r){ return r.id === f.id }).hit; }).map(function(f){ return f.id; }), false);
+          var ids3 = TB_SCHEMAS['cn-top'].factors.filter(function (f) {
+            var r = dateSnaps['cn-top'].rows.find(function (x) { return x.id === f.id });
+            return r && r.hit;
+          }).map(function (f) { return f.id });
+          if (ids3.length) { await bumpTBWeights('cn-top', ids3, false); bumped++; }
         }
       }
+      if (bumped > 0) console.log('[reviewTBBackfill] 顶底仪表盘权重进化次数=' + bumped);
     }
-    // patch reviewBackfill 在完成后调用 reviewTBBackfill
-    var _origReviewBackfill = reviewBackfill;
-    reviewBackfill = async function () { var r = await _origReviewBackfill(); try { await reviewTBBackfill(); } catch (e) {} return r; };
+    /* 注意：reviewTBBackfill 已在下方 reviewBackfill 内部直接调用，不再用 patch 包装 */
 
     // 初始化 UI 事件（一次性，在 DOM ready 后）
     function initTopBotUI() {
@@ -6602,31 +6617,35 @@
     async function reviewBackfill() {
       var arr = await snapAll();
       var today = ts2date(Date.now());
-      var pending = arr.filter(function (x) { return x.status === 'pending' && x.date < today });
+      /* 允许回填今日快照（盘中价格持续更新）——之前 date < today 导致当日推演永远卡在 pending */
+      var pending = arr.filter(function (x) { return x.status === 'pending' && x.date <= today });
+      var filled = 0, failed = 0;
       for (var i = 0; i < pending.length; i++) {
         var s = pending[i];
         try {
           var q = await quoteFor({ type: s.type, code: s.code });
           if (q && q.price > 0 && s.price > 0) {
-            /* 真实当日涨跌 = 次日实际价 / 推演时昨收 - 1（才是对的！之前用推演时现价当分母是错的） */
             var base = s.prevClose || s.price;
             s.actualPrice = q.price;
             s.actualPct = (q.price / base - 1) * 100;
-            /* 方向命中：按真实涨跌 vs 预判情景（judgeDir 语义不变：bull要涨、bear要跌、neutral窄幅） */
             s.hitDir = judgeDir(s.dom, s.actualPct);
-            /* 区间命中修复：按 dom 选对应区间！之前不管 bull/bear 都只查 neutral → 方向对了区间却判错
-               bull 看 bull 区间、bear 看 bear 区间、neutral 看 neutral 区间 */
             var zoneArr = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
             s.hitZone = zoneArr ? (q.price >= zoneArr[0] && q.price <= zoneArr[1]) : null;
             s.status = 'done';
+            filled++;
             if (s.hitDir != null && s.locks) {
               var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
               if (on.length) { try { await bumpLockWeights(on, s.hitDir === true) } catch (_) { } }
             }
+          } else {
+            failed++;
           }
-        } catch (e) { }
+        } catch (e) { failed++; console.warn('[reviewBackfill] 回填失败', s.type, s.code, s.name, e && e.message); }
       }
       await snapSaveAll(arr);
+      // 顶底仪表盘联动（仅回填当日/昨日 A 股快照）
+      try { await reviewTBBackfill() } catch (e) {}
+      return { filled: filled, failed: failed, total: pending.length };
     }
     function reviewStats(arr) {
       var done = arr.filter(function (x) { return x.status === 'done' });
@@ -6712,9 +6731,15 @@
         }).join('') + '</div>';
     }
     async function refreshReview() {
-      paintReview(store.get('mr_fcSnap', []));
-      try { await reviewBackfill() } catch (e) { }
-      try { await renderReview() } catch (e) { paintReview(store.get('mr_fcSnap', [])) }
+      /* 直接跑回填 → 渲染，不先刷 stale localStorage；回填本身可能改 status/hitDir，必须先跑完再渲染 */
+      var r;
+      try { r = await reviewBackfill() } catch (e) { console.error('reviewBackfill error', e); toast('❌ 回填异常：' + (e && e.message || e)) }
+      try { await renderReview() } catch (e) { console.error('renderReview error', e); paintReview(store.get('mr_fcSnap', [])) }
+      if (r) {
+        if (r.filled > 0) toast('✅ 回填完成：' + r.filled + '/' + r.total + ' · 失败 ' + r.failed);
+        else if (r.total > 0) toast('🤔 待回填 ' + r.total + ' 条，但全部回填失败（看 Console）');
+        else toast('📭 没有待回填的推演快照');
+      }
     }
     async function reviewCSV() {
       var arr = await snapAll();
