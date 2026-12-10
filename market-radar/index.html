@@ -2324,6 +2324,8 @@
       });
     }
     async function quoteFor(it) {
+      /* type 缺失时按代码推断：sh/sz 前缀=股票，6位纯数字=场外基金，其余=币种 */
+      if (!it.type) it.type = /^(sh|sz|bj)/i.test(it.code || '') ? 'stock' : (/^\d{6}$/.test(it.code || '') ? 'fund' : 'coin');
       if (it.type === 'stock') { var m = await qtQuotes([it.code]); if (!m[it.code]) { console.warn('[quoteFor] stock 找不到', it.code, it.name); return null } return m[it.code] }
       if (it.type === 'fund') {
         var raw = null;
@@ -2342,8 +2344,9 @@
             try { delete window.fS_name } catch (e2) { }
             if (nw && nw.length >= 2) {
               var lp = parseFloat(nw[nw.length - 1].y), pp = parseFloat(nw[nw.length - 2].y);
+              var pd = ts2date(nw[nw.length - 1].x);
               if (lp > 0) {
-                return { code: it.code, name: nm || it.code, isFund: true, nav: lp, price: lp, pct: pp > 0 ? (lp / pp - 1) * 100 : 0, label: '净值(兜底)', time: ts2date(nw[nw.length - 1].x) };
+                return { code: it.code, name: nm || it.code, isFund: true, nav: lp, price: lp, pct: pp > 0 ? (lp / pp - 1) * 100 : 0, label: '净值(兜底)', time: pd, pdate: pd };
               }
             }
           } catch (e) { }
@@ -6864,19 +6867,58 @@
       };
       snapUpsert(snap);
     }
+    /* 场外基金净值序列（pingzhongdata，10分钟缓存）：回填时按快照日期精确取当日净值，避免用最新净值算出累计涨跌 */
+    var _pzdCache = {};
+    async function fundNavSeries(code) {
+      if (_pzdCache[code] && Date.now() - _pzdCache[code].ts < 600000) return _pzdCache[code].arr;
+      await loadScriptVars('https://fund.eastmoney.com/pingzhongdata/' + encodeURIComponent(code) + '.js?v=' + (Date.now() % 1000000));
+      var nw = null; try { nw = window.Data_netWorthTrend } catch (e) { }
+      try { delete window.Data_netWorthTrend } catch (e) { }
+      var arr = (nw || []).map(function (p) { return { d: ts2date(p.x), y: parseFloat(p.y) } }).filter(function (v) { return v.y > 0 });
+      _pzdCache[code] = { ts: Date.now(), arr: arr };
+      return arr;
+    }
     async function reviewBackfill() {
       var arr = await snapAll();
       var today = ts2date(Date.now());
       /* 允许回填今日快照（盘中价格持续更新）——之前 date < today 导致当日推演永远卡在 pending */
-      /* 待回填：pending + 当日已回填但行情还在更新的（盘中推演被旧价定格，收盘后重算） */
-      var pending = arr.filter(function (x) { return x.date <= today && (x.status === 'pending' || (x.date === today && x.actualPrice != null)) });
-      var filled = 0, failed = 0, failedNames = [];
+      /* 待回填：pending + 当日已回填但行情还在更新的 + 被旧版污染的基金 0% done 记录（自愈） */
+      var pending = arr.filter(function (x) {
+        return x.date <= today && (x.status === 'pending'
+          || (x.date === today && x.actualPrice != null)
+          || (x.type === 'fund' && x.status === 'done' && x.actualPct === 0 && x.date < today));
+      });
+      var filled = 0, failed = 0, waiting = 0, failedNames = [];
       for (var i = 0; i < pending.length; i++) {
         var s = pending[i];
         var wasPending = s.status === 'pending';
         try {
-          var q = await quoteFor({ type: s.type, code: s.code });
-          if (q && q.price > 0 && s.price > 0) {
+          if (s.type === 'fund') {
+            /* 场外基金：按快照日期精确取当日净值（而非最新净值，否则会算出多日累计涨跌） */
+            var series = await fundNavSeries(s.code);
+            var idxAt = -1;
+            for (var k2 = 0; k2 < series.length; k2++) { if (series[k2].d === s.date) { idxAt = k2; break } }
+            if (idxAt >= 1) {
+              var navD = series[idxAt].y, navPrev = series[idxAt - 1].y;
+              s.actualPrice = navD;
+              s.actualPct = (navD / navPrev - 1) * 100;
+              s.hitDir = judgeDir(s.dom, s.actualPct);
+              var zoneArrF = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
+              s.hitZone = zoneArrF ? (navD >= zoneArrF[0] && navD <= zoneArrF[1]) : null;
+              s.status = 'done';
+              filled++;
+              if (wasPending && s.hitDir != null && s.locks) {
+                var onF = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
+                if (onF.length) { try { await bumpLockWeights(onF, s.hitDir === true) } catch (_) { } }
+              }
+            } else {
+              var latestD = series.length ? series[series.length - 1].d : null;
+              if (!latestD || latestD <= s.date) waiting++; /* 当日净值还没公布（当晚22点后自动补） */
+              else { failed++; failedNames.push((s.name || s.code) + '(无当日净值)'); }
+            }
+          } else {
+            var q = await quoteFor({ type: s.type, code: s.code });
+            if (q && q.price > 0 && s.price > 0) {
             var base = s.prevClose || s.price;
             s.actualPrice = q.price;
             s.actualPct = (q.price / base - 1) * 100;
@@ -6890,16 +6932,17 @@
               var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
               if (on.length) { try { await bumpLockWeights(on, s.hitDir === true) } catch (_) { } }
             }
-          } else {
-            failed++;
-            failedNames.push((s.name || s.code) + (s.type === 'fund' ? '(基金)' : ''));
+            } else {
+              failed++;
+              failedNames.push((s.name || s.code));
+            }
           }
         } catch (e) { failed++; failedNames.push((s.name || s.code) + '(异常)'); console.warn('[reviewBackfill] 回填失败', s.type, s.code, s.name, e && e.message); }
       }
       await snapSaveAll(arr);
       // 顶底仪表盘联动（仅回填当日/昨日 A 股快照）
       try { await reviewTBBackfill() } catch (e) {}
-      return { filled: filled, failed: failed, total: pending.length, failedNames: failedNames };
+      return { filled: filled, failed: failed, total: pending.length, failedNames: failedNames, waiting: waiting };
     }
     function reviewStats(arr) {
       var done = arr.filter(function (x) { return x.status === 'done' });
@@ -6990,7 +7033,8 @@
       try { r = await reviewBackfill() } catch (e) { console.error('reviewBackfill error', e); toast('❌ 回填异常：' + (e && e.message || e)) }
       try { await renderReview() } catch (e) { console.error('renderReview error', e); paintReview(store.get('mr_fcSnap', [])) }
       if (r) {
-        if (r.filled > 0) toast('✅ 回填完成：' + r.filled + '/' + r.total + (r.failed ? ' · 失败 ' + r.failed + '：' + (r.failedNames || []).slice(0, 3).join('、') : ''));
+        if (r.filled > 0) toast('✅ 回填完成：' + r.filled + '/' + r.total + (r.waiting ? ' · 等净值 ' + r.waiting : '') + (r.failed ? ' · 失败 ' + r.failed + '：' + (r.failedNames || []).slice(0, 3).join('、') : ''));
+        else if (r.total > 0 && r.waiting) toast('⏳ ' + r.total + ' 条待回填，其中 ' + r.waiting + ' 条在等净值公布（当晚自动补）' + (r.failed ? ' · 失败 ' + r.failed + '：' + (r.failedNames || []).slice(0, 3).join('、') : ''));
         else if (r.total > 0) toast('❌ 待回填 ' + r.total + ' 条全部失败：' + (r.failedNames || []).slice(0, 3).join('、') + '（看 Console）');
         else toast('📭 没有待回填的推演快照');
       }
