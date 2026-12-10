@@ -2326,17 +2326,28 @@
     async function quoteFor(it) {
       if (it.type === 'stock') { var m = await qtQuotes([it.code]); if (!m[it.code]) { console.warn('[quoteFor] stock 找不到', it.code, it.name); return null } return m[it.code] }
       if (it.type === 'fund') {
-        var fm = await fundInfos([it.code]);
-        var raw = fm[it.code];
+        var raw = null;
+        try {
+          var fm = await fundInfos([it.code]);
+          raw = fm[it.code];
+        } catch (e) { }
         if (!raw) {
-          /* fundmobapi 查不到的场外基金，尝试天天基金 fundgz 接口（估值+净值） */
+          /* 兜底：pingzhongdata script tag（fundgz 接口已下线 404，不可再用） */
           try {
-            var gz = await fetchJSON('https://fundgz.1234567.com.cn/js/' + it.code + '.js', 8000);
-            if (gz && gz.fundcode) {
-              return { code: it.code, name: gz.name, isFund: true, nav: parseFloat(gz.dwjz), navPct: parseFloat(gz.jzzzl), price: parseFloat(gz.gsz), pct: parseFloat(gz.gszzl), label: '天天估值', time: gz.gztime || '' };
+            await loadScriptVars('https://fund.eastmoney.com/pingzhongdata/' + encodeURIComponent(it.code) + '.js?v=' + (Date.now() % 1000000));
+            var nw = null, nm = null;
+            try { nw = window.Data_netWorthTrend } catch (e2) { }
+            try { nm = window.fS_name } catch (e2) { }
+            try { delete window.Data_netWorthTrend } catch (e2) { }
+            try { delete window.fS_name } catch (e2) { }
+            if (nw && nw.length >= 2) {
+              var lp = parseFloat(nw[nw.length - 1].y), pp = parseFloat(nw[nw.length - 2].y);
+              if (lp > 0) {
+                return { code: it.code, name: nm || it.code, isFund: true, nav: lp, price: lp, pct: pp > 0 ? (lp / pp - 1) * 100 : 0, label: '净值(兜底)', time: ts2date(nw[nw.length - 1].x) };
+              }
             }
-          } catch (e) {}
-          console.warn('[quoteFor] fund 找不到', it.code, it.name, '→ fundmobapi 和 fundgz 都没返回');
+          } catch (e) { }
+          console.warn('[quoteFor] fund 找不到', it.code, it.name, '（fundmobapi + pingzhongdata 均失败）');
           return null;
         }
         var q = fundQuote(raw, null);
@@ -6787,7 +6798,11 @@
         try {
           var exs = await tx(radarDB.predictSnapshot.where('key').equals(snap.key).toArray());
           var ex = exs.filter(function (x) { return x.date === snap.date })[0];
-          if (ex) { await tx(radarDB.predictSnapshot.update(ex.id, snap)) } else { await tx(radarDB.predictSnapshot.add(snap)) }
+          if (ex) {
+            /* 已回填的记录不被推演重算重置（保留 actualPct/hitDir/hitZone/status） */
+            if (ex.status === 'done' && snap.status === 'pending') return;
+            await tx(radarDB.predictSnapshot.update(ex.id, snap))
+          } else { await tx(radarDB.predictSnapshot.add(snap)) }
           var all = await tx(radarDB.predictSnapshot.orderBy('id').toArray());
           if (all.length > 200) { var del = all.slice(0, all.length - 200); await tx(radarDB.predictSnapshot.bulkDelete(del.map(function (x) { return x.id }))) }
           return;
@@ -6795,7 +6810,7 @@
       }
       var arr = store.get('mr_fcSnap', []);
       var idx = arr.findIndex(function (x) { return x.key === snap.key && x.date === snap.date });
-      if (idx >= 0) arr[idx] = snap; else arr.push(snap);
+      if (idx >= 0) { if (!(arr[idx].status === 'done' && snap.status === 'pending')) arr[idx] = snap; } else arr.push(snap);
       if (arr.length > 200) arr = arr.slice(-200);
       store.set('mr_fcSnap', arr);
     }
@@ -6855,7 +6870,7 @@
       /* 允许回填今日快照（盘中价格持续更新）——之前 date < today 导致当日推演永远卡在 pending */
       /* 待回填：pending + 当日已回填但行情还在更新的（盘中推演被旧价定格，收盘后重算） */
       var pending = arr.filter(function (x) { return x.date <= today && (x.status === 'pending' || (x.date === today && x.actualPrice != null)) });
-      var filled = 0, failed = 0;
+      var filled = 0, failed = 0, failedNames = [];
       for (var i = 0; i < pending.length; i++) {
         var s = pending[i];
         var wasPending = s.status === 'pending';
@@ -6877,13 +6892,14 @@
             }
           } else {
             failed++;
+            failedNames.push((s.name || s.code) + (s.type === 'fund' ? '(基金)' : ''));
           }
-        } catch (e) { failed++; console.warn('[reviewBackfill] 回填失败', s.type, s.code, s.name, e && e.message); }
+        } catch (e) { failed++; failedNames.push((s.name || s.code) + '(异常)'); console.warn('[reviewBackfill] 回填失败', s.type, s.code, s.name, e && e.message); }
       }
       await snapSaveAll(arr);
       // 顶底仪表盘联动（仅回填当日/昨日 A 股快照）
       try { await reviewTBBackfill() } catch (e) {}
-      return { filled: filled, failed: failed, total: pending.length };
+      return { filled: filled, failed: failed, total: pending.length, failedNames: failedNames };
     }
     function reviewStats(arr) {
       var done = arr.filter(function (x) { return x.status === 'done' });
@@ -6974,8 +6990,8 @@
       try { r = await reviewBackfill() } catch (e) { console.error('reviewBackfill error', e); toast('❌ 回填异常：' + (e && e.message || e)) }
       try { await renderReview() } catch (e) { console.error('renderReview error', e); paintReview(store.get('mr_fcSnap', [])) }
       if (r) {
-        if (r.filled > 0) toast('✅ 回填完成：' + r.filled + '/' + r.total + ' · 失败 ' + r.failed);
-        else if (r.total > 0) toast('🤔 待回填 ' + r.total + ' 条，但全部回填失败（看 Console）');
+        if (r.filled > 0) toast('✅ 回填完成：' + r.filled + '/' + r.total + (r.failed ? ' · 失败 ' + r.failed + '：' + (r.failedNames || []).slice(0, 3).join('、') : ''));
+        else if (r.total > 0) toast('❌ 待回填 ' + r.total + ' 条全部失败：' + (r.failedNames || []).slice(0, 3).join('、') + '（看 Console）');
         else toast('📭 没有待回填的推演快照');
       }
     }
