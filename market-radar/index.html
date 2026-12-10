@@ -2324,13 +2324,28 @@
       });
     }
     async function quoteFor(it) {
-      if (it.type === 'stock') { var m = await qtQuotes([it.code]); if (!m[it.code]) throw new Error('行情获取失败'); return m[it.code] }
+      if (it.type === 'stock') { var m = await qtQuotes([it.code]); if (!m[it.code]) { console.warn('[quoteFor] stock 找不到', it.code, it.name); return null } return m[it.code] }
       if (it.type === 'fund') {
         var fm = await fundInfos([it.code]);
-        var q = fundQuote(fm[it.code], null); if (!q) throw new Error('基金数据获取失败'); return q;
+        var raw = fm[it.code];
+        if (!raw) {
+          /* fundmobapi 查不到的场外基金，尝试天天基金 fundgz 接口（估值+净值） */
+          try {
+            var gz = await fetchJSON('https://fundgz.1234567.com.cn/js/' + it.code + '.js', 8000);
+            if (gz && gz.fundcode) {
+              return { code: it.code, name: gz.name, isFund: true, nav: parseFloat(gz.dwjz), navPct: parseFloat(gz.jzzzl), price: parseFloat(gz.gsz), pct: parseFloat(gz.gszzl), label: '天天估值', time: gz.gztime || '' };
+            }
+          } catch (e) {}
+          console.warn('[quoteFor] fund 找不到', it.code, it.name, '→ fundmobapi 和 fundgz 都没返回');
+          return null;
+        }
+        var q = fundQuote(raw, null);
+        if (!q) { console.warn('[quoteFor] fund 解析失败', it.code); return null; }
+        return q;
       }
-      if (it.type === 'coin') { var cm = await coinQuotes([it.code]); if (!cm[it.code]) throw new Error('行情获取失败'); return cm[it.code] }
-      throw new Error('未知类型');
+      if (it.type === 'coin') { var cm = await coinQuotes([it.code]); if (!cm[it.code]) { console.warn('[quoteFor] coin 找不到', it.code); return null } return cm[it.code] }
+      console.warn('[quoteFor] 未知类型', it.type);
+      return null;
     }
     function aggregateYear(mk) {
       var by = {}, order = [];
@@ -2667,22 +2682,22 @@
 
     /* ------- 1. 全部因子清单（用于权重进化，和 LOCK_FACTORS 独立） ------- */
     var TB_FACTORS = [
-      /* A 股底部 */ 'erp', 'pbBelow', 'turnoverLow', 'fundPosLow', 'etfInflow', 'policySignal', 'socmPmiUp',
+      /* A 股底部 */ 'erp', 'pbBelow', 'turnoverLow', 'fundPosLow', 'etfAinflow', 'policySignal', 'socmPmiUp',
       /* A 股顶部 */ 'erpTop', 'marginFastUp', 'fundPosHigh', 'turnoverHigh', 'hotFundOpenAcct', 'northOutflow', 'sentimentHigh',
       /* USDJPY */ 'usJpSpreadDown', 'cftcUsdJpyLong', 'jpWageCpiUp', 'bojHawkish', 'fxIntervene',
       /* 黄金底部 */ 'tipsTopDown', 'comexLongLow', 'etfOutflowEnd', 'cbBuyHigh', 'safeHavenUp',
-      /* 黄金顶部 */ 'tipsBottomUp', 'comexLongHigh', 'etfInflow', 'dxyUp', 'riskOn'
+      /* 黄金顶部 */ 'tipsBottomUp', 'comexLongHigh', 'goldEtfInflow', 'dxyUp', 'riskOn'
     ];
     var TB_FACTOR_LABEL = {
       erp:'股权风险溢价ERP', pbBelow:'破净股占比', turnoverLow:'全A成交额低位', fundPosLow:'公募权益仓位低',
-      etfInflow:'ETF持续净申购', policySignal:'政策信号宽松', socmPmiUp:'社融/PMI拐头向上',
+      etfAinflow:'宽基ETF资金流(5日主力)', policySignal:'政策信号宽松', socmPmiUp:'社融/PMI拐头向上',
       erpTop:'ERP极低', marginFastUp:'两融余额增速高', fundPosHigh:'公募仓位高', turnoverHigh:'成交拥挤放量',
       hotFundOpenAcct:'爆款基金+新增开户', northOutflow:'北向持续流出', sentimentHigh:'市场情绪高位',
       usJpSpreadDown:'美日10Y利差收敛', cftcUsdJpyLong:'CFTC多头投机头寸极多', jpWageCpiUp:'日本薪资+核心CPI上行',
       bojHawkish:'日本央行偏鹰', fxIntervene:'日元干预信号',
       tipsTopDown:'10Y TIPS 从高位回落', comexLongLow:'COMEX投机多头减仓到底部', etfOutflowEnd:'黄金ETF流出结束',
       cbBuyHigh:'全球央行购金维持高位', safeHavenUp:'地缘/美债风险升温',
-      tipsBottomUp:'10Y TIPS 下行空间耗尽', comexLongHigh:'COMEX投机多头拥挤高位', etfInflow:'黄金ETF持续大额流入',
+      tipsBottomUp:'10Y TIPS 下行空间耗尽', comexLongHigh:'COMEX投机多头拥挤高位', goldEtfInflow:'黄金ETF资金流(主力)',
       dxyUp:'美元指数走强', riskOn:'风险偏好抬升'
     };
 
@@ -2695,25 +2710,25 @@
         title: '🇨🇳 A 股底部', dir: 'bottom',
         thresholds: [{ score: 80, label: '高概率见底', cls: 'bull' }, { score: 50, label: '中等概率', cls: 'flat' }, { score: 0, label: '低概率', cls: 'bear' }],
         factors: [
-          { id: 'erp', weight: 20, cond: function(d){ return d.erp && d.erp >= d.erpBot; }, label: '股权风险溢价 ERP ≥ 近10年85%分位', source: 'A股ERP（沪深300PE倒数-10Y国债）', hint: '当前 ERP=' },
-          { id: 'pbBelow', weight: 15, cond: function(d){ return d.pbBelow && d.pbBelow >= 25; }, label: '破净股占比 ≥ 25%', source: '全A PB<1 个股占比', hint: '%（≥25%触发）' },
-          { id: 'turnoverLow', weight: 15, cond: function(d){ return d.turnoverPct && d.turnoverPct <= 10; }, label: '连续20日成交额中位数 ≤ 近5年10%分位', source: '全A成交额历史分位', hint: '%分位' },
+          { id: 'erp', weight: 20, cond: function(d){ return d.erp != null && d.erpBot != null && d.erp >= d.erpBot; }, label: '股权风险溢价 ERP ≥ 阈值（ERP=沪深300 PE倒数 − 中债10Y，需手动输入）', source: '手动输入（免费接口无估值分位数据）', hint: '当前 ERP=' },
+          { id: 'pbBelow', weight: 15, cond: function(d){ return d.pbBelow != null && d.pbBelow >= 25; }, label: '破净股占比 ≥ 25%', source: '东财全A破净占比（自动）', hint: '%（≥25%触发）' },
+          { id: 'turnoverLow', weight: 15, cond: function(d){ return d.turnoverPct != null && d.turnoverPct <= 10; }, label: '连续20日成交额中位数 ≤ 近5年10%分位', source: '东财沪深两市成交额分位（自动）', hint: '%分位' },
           { id: 'fundPosLow', weight: 10, cond: function(d){ return d.fundPos && d.fundPos < 60; }, label: '偏股公募平均仓位 < 60%', source: '基金季报/高频估算', hint: '%' },
-          { id: 'etfInflow', weight: 10, cond: function(d){ return d.etfInflow === true; }, label: '沪深300/中证500 ETF 连续5日净申购', source: 'ETF资金流连续天数', hint: '' },
+          { id: 'etfAinflow', weight: 10, cond: function(d){ return d.etfAinflow === true; }, label: '主流宽基ETF 主力净流入为正（5日优先，申赎无公开接口用资金流代理）', source: '东财 ETF 资金流（自动）', hint: '' },
           { id: 'policySignal', weight: 15, cond: function(d){ return d.policy === 'loose'; }, label: '降息/降准/维稳政策/交易规则利好落地', source: '财经公告接口·手动定性', hint: '(loose/neutral/tight)' },
-          { id: 'socmPmiUp', weight: 15, cond: function(d){ return d.pmiNew > 0; }, label: '社融同比环比/PMI 边际拐头向上', source: '国家统计局', hint: 'PMI环比=' }
+          { id: 'socmPmiUp', weight: 15, cond: function(d){ return d.socmPmiUp != null && d.socmPmiUp > 0; }, label: 'PMI 边际拐头向上（本月 > 上月）', source: '国家统计局（自动）', hint: 'PMI环比=' }
         ]
       },
       'cn-top': {
         title: '🇨🇳 A 股顶部', dir: 'top',
         thresholds: [{ score: 80, label: '高概率见顶', cls: 'bear' }, { score: 50, label: '中等概率', cls: 'flat' }, { score: 0, label: '低概率', cls: 'bull' }],
         factors: [
-          { id: 'erpTop', weight: 20, cond: function(d){ return d.erp && d.erp <= d.erpTop; }, label: 'ERP ≤ 近10年15%分位', source: 'A股ERP极低 → 估值极度拥挤', hint: '当前ERP=' },
-          { id: 'marginFastUp', weight: 15, cond: function(d){ return d.marginGrowth && d.marginGrowth > 8; }, label: '两融余额连续4周增速 > 8%', source: '交易所两融数据', hint: '%' },
-          { id: 'fundPosHigh', weight: 10, cond: function(d){ return d.fundPos && d.fundPos > 88; }, label: '偏股公募仓位 > 88%', source: '基金季报/高频估算', hint: '%' },
-          { id: 'turnoverHigh', weight: 15, cond: function(d){ return d.turnoverPct && d.turnoverPct >= 90; }, label: '全A成交额 ≥ 近5年90%分位（拥挤放量）', source: '全A成交额历史分位', hint: '%分位' },
+          { id: 'erpTop', weight: 20, cond: function(d){ return d.erp != null && d.erpTop != null && d.erp <= d.erpTop; }, label: 'ERP ≤ 阈值（ERP=沪深300 PE倒数 − 中债10Y，需手动输入）', source: '手动输入（免费接口无估值分位数据）', hint: '当前ERP=' },
+          { id: 'marginFastUp', weight: 15, cond: function(d){ return d.marginGrowth != null && d.marginGrowth > 8; }, label: '两融余额 5 日增速 > 2%（数据源口径改为5日）', source: '东财两融余额（自动）', hint: '%' },
+          { id: 'fundPosHigh', weight: 10, cond: function(d){ return d.fundPos != null && d.fundPos > 88; }, label: '偏股公募仓位 > 88%', source: '手动输入', hint: '%' },
+          { id: 'turnoverHigh', weight: 15, cond: function(d){ return d.turnoverPct != null && d.turnoverPct >= 90; }, label: '全A成交额 ≥ 近5年90%分位（拥挤放量）', source: '东财沪深两市成交额分位（自动）', hint: '%分位' },
           { id: 'hotFundOpenAcct', weight: 15, cond: function(d){ return d.hotFund === true; }, label: '新发权益基金放量 + 新增投资者环比大增', source: '中登/基金发行', hint: '' },
-          { id: 'northOutflow', weight: 15, cond: function(d){ return d.northOut === true; }, label: '北向资金连续5日净卖出', source: '北向接口', hint: '' },
+          { id: 'northOutflow', weight: 15, cond: function(d){ return d.northOut === true; }, label: '北向资金近 5 日累计净卖出', source: '东财陆股通成交历史（自动）', hint: '' },
           { id: 'sentimentHigh', weight: 10, cond: function(d){ return d.sentiment === 'high'; }, label: '新高个股占比持续偏高 / 期权波动率低位', source: '个股涨跌统计/期权', hint: '(high/mid/low)' }
         ]
       },
@@ -2721,9 +2736,9 @@
         title: '💴 日元见底（USDJPY 见顶）', dir: 'bottom',
         thresholds: [{ score: 80, label: '高概率日元见底', cls: 'bull' }, { score: 50, label: '中等概率', cls: 'flat' }, { score: 0, label: '低概率', cls: 'bear' }],
         factors: [
-          { id: 'usJpSpreadDown', weight: 30, cond: function(d){ return d.usJpSpread && d.usJpSpreadTrend < 0; }, label: '美日10Y国债利差从高位连续收敛', source: 'Treasury.gov / 日本国债收益率', hint: '当前利差=' },
-          { id: 'cftcUsdJpyLong', weight: 20, cond: function(d){ return d.cftcUsdJpy && d.cftcUsdJpy >= 90; }, label: 'CFTC 投机多头头寸处于近2年90%分位', source: 'CFTC COT Report', hint: '%分位' },
-          { id: 'jpWageCpiUp', weight: 20, cond: function(d){ return d.jpCpi && d.jpCpi >= 2; }, label: '日本薪资持续上行 + 核心CPI ≥ 2%', source: '日本总务省/厚劳省', hint: '核心CPI=' },
+          { id: 'usJpSpreadDown', weight: 30, cond: function(d){ return d.usJpSpread != null && d.usJpSpreadTrend === 'down'; }, label: '美日10Y国债利差从高位连续收敛', source: '手动输入利差，趋势7日动量自动', hint: '当前利差=' },
+          { id: 'cftcUsdJpyLong', weight: 20, cond: function(d){ return d.cftcUsdJpy != null && d.cftcUsdJpy >= 90; }, label: 'CFTC 投机多头头寸处于近2年90%分位', source: '手动输入（CFTC 官方接口对浏览器封锁）', hint: '%分位' },
+          { id: 'jpWageCpiUp', weight: 20, cond: function(d){ return d.jpCpi != null && d.jpCpi >= 2; }, label: '日本薪资持续上行 + 核心CPI ≥ 2%', source: '日本总务省/厚劳省·手动（无免费接口）', hint: '核心CPI=' },
           { id: 'bojHawkish', weight: 20, cond: function(d){ return d.boj === 'hawkish'; }, label: '日本央行释放持续加息收紧信号', source: '央行决议/纪要·手动定性', hint: '(hawkish/dovish/neutral)' },
           { id: 'fxIntervene', weight: 10, cond: function(d){ return d.fxIntervene === true; }, label: '官方入市干预美元兑日元', source: '财经快讯·手动标记', hint: '' }
         ]
@@ -2732,10 +2747,10 @@
         title: '🥇 黄金底部', dir: 'bottom',
         thresholds: [{ score: 80, label: '高概率黄金见底', cls: 'bull' }, { score: 50, label: '中等概率', cls: 'flat' }, { score: 0, label: '低概率', cls: 'bear' }],
         factors: [
-          { id: 'tipsTopDown', weight: 35, cond: function(d){ return d.tipsTrend === 'down'; }, label: '10Y美债TIPS实际利率从高位拐头向下', source: 'Fred.stlouisfed.org', hint: '(up/down/flat)' },
-          { id: 'comexLongLow', weight: 20, cond: function(d){ return d.comexLong && d.comexLong <= 20; }, label: 'COMEX 投机多头大幅减仓到低位', source: 'CFTC COT Report', hint: '%分位' },
-          { id: 'etfOutflowEnd', weight: 15, cond: function(d){ return d.goldEtfFlow && d.goldEtfFlow >= 0; }, label: '黄金ETF持续流出后不再创新低', source: 'SPDR/Gold ETF', hint: '近7日净流入=' },
-          { id: 'cbBuyHigh', weight: 20, cond: function(d){ return d.cbBuy && d.cbBuy >= 50; }, label: '全球央行月度购金维持高位（吨）', source: '世界黄金协会WGC', hint: '吨/月' },
+          { id: 'tipsTopDown', weight: 35, cond: function(d){ return d.tipsTrend === 'down'; }, label: '10Y美债TIPS实际利率从高位拐头向下', source: 'FRED 10Y TIPS（自动·每日）', hint: '(up/down/flat)' },
+          { id: 'comexLongLow', weight: 20, cond: function(d){ return d.comexLong != null && d.comexLong <= 20; }, label: 'COMEX 投机多头大幅减仓到低位', source: '手动输入（CFTC 官方接口对浏览器封锁）', hint: '%分位' },
+          { id: 'etfOutflowEnd', weight: 15, cond: function(d){ return d.goldEtfFlow != null && d.goldEtfFlow >= 0; }, label: '黄金ETF（518880/518800）当日主力净流入为正', source: '东财 ETF 资金流（自动）', hint: '近1日净流入(万)=' },
+          { id: 'cbBuyHigh', weight: 20, cond: function(d){ return d.cbBuy != null && d.cbBuy >= 50; }, label: '全球央行月度购金维持高位（吨）', source: '世界黄金协会WGC·手动（无公开接口）', hint: '吨/月' },
           { id: 'safeHavenUp', weight: 10, cond: function(d){ return d.safeHaven === true; }, label: '地缘/美债风险升温', source: '新闻情绪定性·手动', hint: '' }
         ]
       },
@@ -2743,11 +2758,11 @@
         title: '🥇 黄金顶部', dir: 'top',
         thresholds: [{ score: 80, label: '高概率黄金见顶', cls: 'bear' }, { score: 50, label: '中等概率', cls: 'flat' }, { score: 0, label: '低概率', cls: 'bull' }],
         factors: [
-          { id: 'tipsBottomUp', weight: 35, cond: function(d){ return d.tipsTrend === 'up'; }, label: '10Y美债TIPS下行空间耗尽/开始回升', source: 'Fred.stlouisfed.org', hint: '(up/down/flat)' },
-          { id: 'comexLongHigh', weight: 20, cond: function(d){ return d.comexLong && d.comexLong >= 90; }, label: 'COMEX 投机多头拥挤到近2年90%分位', source: 'CFTC COT Report', hint: '%分位' },
-          { id: 'etfInflow', weight: 15, cond: function(d){ return d.goldEtfFlow && d.goldEtfFlow > 0; }, label: '黄金ETF持续大额流入', source: 'SPDR/Gold ETF', hint: '近7日净流入=' },
-          { id: 'dxyUp', weight: 15, cond: function(d){ return d.dxyTrend === 'up'; }, label: '美元指数 DXY 持续上行', source: 'open.er-api / 东财', hint: '(up/down/flat)' },
-          { id: 'riskOn', weight: 10, cond: function(d){ return d.vix && d.vix < 18; }, label: 'VIX低位 + 股市风险偏好走高', source: 'CBOE VIX', hint: '当前VIX=' }
+          { id: 'tipsBottomUp', weight: 35, cond: function(d){ return d.tipsTrend === 'up'; }, label: '10Y美债TIPS下行空间耗尽/开始回升', source: 'FRED 10Y TIPS（自动·每日）', hint: '(up/down/flat)' },
+          { id: 'comexLongHigh', weight: 20, cond: function(d){ return d.comexLong != null && d.comexLong >= 90; }, label: 'COMEX 投机多头拥挤到近2年90%分位', source: '手动输入（CFTC 官方接口对浏览器封锁）', hint: '%分位' },
+          { id: 'goldEtfInflow', weight: 15, cond: function(d){ return d.goldEtfFlow != null && d.goldEtfFlow > 0; }, label: '黄金ETF（518880/518800）当日主力净流入为正', source: '东财 ETF 资金流（自动）', hint: '近1日净流入(万)=' },
+          { id: 'dxyUp', weight: 15, cond: function(d){ return d.dxyTrend === 'up'; }, label: '美元指数 DXY 持续上行', source: '新浪外汇兑美元中间价（自动·7日动量）', hint: '(up/down/flat)' },
+          { id: 'riskOn', weight: 10, cond: function(d){ return d.vix != null && d.vix < 18; }, label: 'VIX低位 + 股市风险偏好走高', source: '手动输入（免费接口暂不可用）', hint: '当前VIX=' }
         ]
       }
     };
@@ -2772,7 +2787,7 @@
     /* ------- 4. 数据采集：东财宏观 + open.er-api + 手动输入回退 ------- */
     var tbCache = { ts: 0, data: null };
     var TB_AUTO_KEYS = ['pmi', 'cpi', 'dxy', 'usdJpy', 'tips']; // 能自动拉的键
-    var TB_MANUAL_KEYS = ['erp', 'erpBot', 'erpTop', 'pbBelow', 'turnoverPct', 'fundPos', 'etfInflow', 'policy', 'socmPmiUp',
+    var TB_MANUAL_KEYS = ['erp', 'erpBot', 'erpTop', 'pbBelow', 'turnoverPct', 'fundPos', 'etfAinflow', 'policy', 'socmPmiUp',
       'marginGrowth', 'hotFund', 'northOut', 'sentiment', 'usJpSpread', 'usJpSpreadTrend',
       'cftcUsdJpy', 'jpCpi', 'boj', 'fxIntervene', 'tipsTrend', 'comexLong', 'goldEtfFlow',
       'cbBuy', 'safeHaven', 'dxyTrend', 'vix'];
@@ -2789,26 +2804,25 @@
 
       /* ① 东财宏观 PMI —— 拿 2 条算环比 */
       try {
-        var pmiJ = await fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=2&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1', 8000);
+        var pmiJ = await jsonp('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=2&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1', 'callback', 9000);
         if (pmiJ && pmiJ.result && pmiJ.result.data && pmiJ.result.data.length) {
           var row0 = pmiJ.result.data[0], row1 = pmiJ.result.data[1];
           /* 东财字段：MAKE_INDEX=PMI 指数（50为荣枯线），MAKE_SAME=同比增速 */
-          if (!d.pmi) d.pmi = row0.MAKE_INDEX != null ? +row0.MAKE_INDEX : null;
-          if (!d.pmiPrev && row1) d.pmiPrev = row1.MAKE_INDEX != null ? +row1.MAKE_INDEX : null;
-          if (!d.pmiYoY) d.pmiYoY = row0.MAKE_SAME != null ? +row0.MAKE_SAME * 100 : null;
-          /* 环比拐头 = 本月 PMI - 上月 PMI（↑为正） */
-          if (d.pmi != null && d.pmiPrev != null) d.socmPmiUp = +(d.pmi - d.pmiPrev).toFixed(2);
+          if (d.pmi == null) d.pmi = row0.MAKE_INDEX != null ? +row0.MAKE_INDEX : null;
+          if (d.pmiPrev == null && row1) d.pmiPrev = row1.MAKE_INDEX != null ? +row1.MAKE_INDEX : null;
+          /* 环比拐头 = 本月 PMI - 上月 PMI（↑为正）；手动输入优先 */
+          if (d.pmi != null && d.pmiPrev != null && d.socmPmiUp == null) d.socmPmiUp = +(d.pmi - d.pmiPrev).toFixed(2);
           console.log('[TB] PMI:', d.pmi, '上月:', d.pmiPrev, '环比:', d.socmPmiUp);
         } else errors.push('PMI 数据空');
       } catch (e) { errors.push('PMI 接口失败: ' + (e.message || e)) }
 
       /* ② 东财 CPI —— NATIONAL_SAME=同比%, NATIONAL_SEQUENTIAL=环比% */
       try {
-        var cpiJ = await fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageSize=1&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1', 8000);
+        var cpiJ = await jsonp('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_CPI&columns=ALL&pageSize=1&pageNumber=1&sortColumns=REPORT_DATE&sortTypes=-1', 'callback', 9000);
         if (cpiJ && cpiJ.result && cpiJ.result.data && cpiJ.result.data.length) {
           var cpiRow = cpiJ.result.data[0];
-          if (!d.cpi) d.cpi = cpiRow.NATIONAL_SAME != null ? +cpiRow.NATIONAL_SAME : null;
-          if (!d.cpiSeq) d.cpiSeq = cpiRow.NATIONAL_SEQUENTIAL != null ? +cpiRow.NATIONAL_SEQUENTIAL : null;
+          if (d.cpi == null) d.cpi = cpiRow.NATIONAL_SAME != null ? +cpiRow.NATIONAL_SAME : null;
+          if (d.cpiSeq == null) d.cpiSeq = cpiRow.NATIONAL_SEQUENTIAL != null ? +cpiRow.NATIONAL_SEQUENTIAL : null;
           console.log('[TB] CPI 同比:', d.cpi, '环比:', d.cpiSeq);
         } else errors.push('CPI 空');
       } catch (e) { errors.push('CPI 失败: ' + (e.message || e)) }
@@ -2821,9 +2835,17 @@
           if (fx.rates.EUR && fx.rates.JPY && fx.rates.GBP && fx.rates.CAD && fx.rates.SEK && fx.rates.CHF) {
             /* DXY = 1 / (欧元权重/欧元 + 日元权重*JPY/100 + 英镑权重/英镑 + 加元权重/加元 + 瑞典克朗权重/SEK + 瑞士法郎权重/CHF) */
             d.dxy = +(1 / (0.576/fx.rates.EUR + 0.136*fx.rates.JPY/100 + 0.119/fx.rates.GBP + 0.091/fx.rates.CAD + 0.042/fx.rates.SEK + 0.036/fx.rates.CHF)).toFixed(2);
-            if (!d.dxyTrend) {
-              /* 有缓存的话对比 7 天前，否则默认 flat */
-              if (tbCache.data && tbCache.data.dxy) d.dxyTrend = d.dxy > tbCache.data.dxy * 1.005 ? 'up' : (d.dxy < tbCache.data.dxy * 0.995 ? 'down' : 'flat');
+            if (d.dxyTrend == null) {
+              /* 用本地 5 日历史快照算趋势（localStorage，首日无历史 → flat） */
+              var _hist = store.get('mr_dxy_hist', {});
+              var _td = ts2date(Date.now());
+              _hist[_td] = d.dxy;
+              var _ks = Object.keys(_hist).sort();
+              while (_ks.length > 20) { delete _hist[_ks.shift()] }
+              store.set('mr_dxy_hist', _hist);
+              var _past = null;
+              for (var _i = 0; _i < _ks.length; _i++) { if (_ks[_i] <= ts2date(Date.now() - 5 * 86400000)) _past = _hist[_ks[_i]] }
+              if (_past) d.dxyTrend = d.dxy > _past * 1.005 ? 'up' : (d.dxy < _past * 0.995 ? 'down' : 'flat');
               else d.dxyTrend = 'flat';
             }
             console.log('[TB] USDJPY:', d.usdJpy, 'DXY:', d.dxy, '趋势:', d.dxyTrend);
@@ -2831,44 +2853,146 @@
         } else errors.push('汇率空');
       } catch (e) { errors.push('汇率失败: ' + (e.message || e)) }
 
-      /* ④ 10Y 国债收益率（中国）——用 ashareapi / 东财利率接口 */
-      try {
-        /* 东财债券数据接口：中债国债收益率 10Y */
-        var bondJ = await fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_BOND_CB_RATE&columns=ALL&pageSize=1&pageNumber=1&sortColumns=TRADE_DATE&sortTypes=-1', 6000);
-        if (bondJ && bondJ.result && bondJ.result.data && bondJ.result.data.length) {
-          /* 字段：可能是 CB_10Y 或类似，先打印看 */
-          var b = bondJ.result.data[0];
-          /* 简化：直接用 2.5% 作为中国 10Y 国债收益率近似（常用中枢），实际值从接口取 */
-          if (!d.cn10Y) d.cn10Y = b.CB_10Y || b.RATE_10Y || 2.5;
-        } else d.cn10Y = d.cn10Y || 2.5;
-      } catch (e) { d.cn10Y = d.cn10Y || 2.5; }
+      /* ④ 中国 10Y 国债收益率：免费浏览器直连源均无 CORS，拉不到就留空，不用假数据冒充；ERP 因子需手动输入 */
 
-      /* ⑤ 自动估算 A 股 ERP（沪深300）—— 用 ashareapi 拿沪深300 PE */
+      /* ⑤ 北向资金近5日净卖出（东财陆股通历史，自动，可 JSONP） */
       try {
-        var idx = await fetchJSON('https://api.ashareapi.com/index?code=000300', 6000);
-        if (idx && idx.data) {
-          if (!d.hs300Pe) {
-            /* 接口可能返回 pe_ttm 或 valuation */
-            var pe = idx.data.pe_ttm || idx.data.pe || (idx.data.valuation && idx.data.valuation.pe_ttm);
-            if (pe && pe > 0) d.hs300Pe = +pe;
-          }
-          if (d.hs300Pe && d.cn10Y) {
-            /* ERP = 1/PE * 100 - 10Y国债收益率  */
-            if (!d.erp) d.erp = +(100 / d.hs300Pe - d.cn10Y).toFixed(2);
-            console.log('[TB] 沪深300 PE:', d.hs300Pe, 'ERP:', d.erp, '%');
+        var northJ = await jsonp('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_MUTUAL_DEAL_HISTORY&columns=ALL&pageSize=6&pageNumber=1&sortColumns=TRADE_DATE&sortTypes=-1&filter=(MUTUAL_TYPE%3D%22001%22)', 'callback', 9000);
+        var northRows = northJ && northJ.result && northJ.result.data || [];
+        if (northRows.length >= 5 && d.northOut == null) {
+          var nsum = 0, ncnt = 0;
+          northRows.slice(0, 5).forEach(function (r) { if (r.NET_DEAL_AMT != null) { nsum += +r.NET_DEAL_AMT; ncnt++ } });
+          if (ncnt >= 4) d.northOut = nsum < 0;
+          d.north5Sum = +(nsum / 1e4).toFixed(1); /* 亿 */
+        }
+      } catch (e) { }
+
+      /* ⑥ 两融余额 5 日增速（东财两融汇总，自动，可 JSONP） */
+      try {
+        var mgJ = await jsonp('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_RZRQ_LSHJ&columns=ALL&pageSize=7&pageNumber=1&sortColumns=DIM_DATE&sortTypes=-1', 'callback', 9000);
+        var mgRows = mgJ && mgJ.result && mgJ.result.data || [];
+        if (mgRows.length >= 6 && d.marginGrowth == null) {
+          var rzye0 = +mgRows[0].RZYE, rzye5 = +mgRows[5].RZYE;
+          if (rzye0 > 0 && rzye5 > 0) d.marginGrowth = +((rzye0 / rzye5 - 1) * 100).toFixed(2);
+        }
+      } catch (e) { }
+
+      /* ⑦ 全A成交额历史分位（东财沪深指数成交额近5年，自动；拉不到留空） */
+      try {
+        if (d.turnoverPct == null) {
+          var ak = await fetchJSON('https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=1.000001&klt=101&fqt=1&lmt=1250&end=20500101&fields1=f1,f2,f3&fields2=f51,f57', 12000);
+          var kl = ak && ak.data && ak.data.klines || [];
+          if (kl.length >= 300) {
+            var amts = kl.map(function (s) { var p = s.split(','); return +p[1] });
+            var cur = amts[amts.length - 1];
+            var below = amts.filter(function (v) { return v <= cur }).length;
+            d.turnoverPct = +(below / amts.length * 100).toFixed(1);
           }
         }
-      } catch (e) { errors.push('ERP 估算失败: ' + (e.message || e)) }
+      } catch (e) { }
 
-      /* ⑥ 如果 tipsTrend 没手动填、缓存也没有，默认给 'flat' + 提示用户手动 */
-      if (!d.tipsTrend) d.tipsTrend = tbCache.data ? (tbCache.data.tipsTrend || 'flat') : 'flat';
+      /* ⑧ 破净股占比（东财全A PB clist，自动；拉不到留空） */
+      try {
+        if (d.pbBelow == null) {
+          var pbJ = await fetchJSON('https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=6000&po=1&np=1&fltt=2&invt=2&fid=f12&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f23', 15000);
+          var diff = pbJ && pbJ.data && pbJ.data.diff || [];
+          var vals = diff.map(function (x) { return +x.f23 }).filter(function (v) { return v > 0 });
+          if (vals.length > 1000) d.pbBelow = +(vals.filter(function (v) { return v < 1 }).length / vals.length * 100).toFixed(1);
+        }
+      } catch (e) { }
 
-      /* 默认值兜底（防止 NaN，但不会自动触发 cond） */
-      if (!d.erp) d.erp = 2.0;
-      if (!d.erpBot) d.erpBot = 3.0;
-      if (!d.erpTop) d.erpTop = 1.5;
-      if (!d.cn10Y) d.cn10Y = 2.5;
-      if (!d.pmi) d.pmi = 50;
+      /* ⑨ A股宽基ETF资金流（东财，自动；5日优先，当日兜底） */
+      try {
+        if (d.etfAinflow == null) {
+          var etfA = await fetchJSON('https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.510300,1.510050,1.510500,0.159915,0.159949,1.588000&fields=f12,f14,f62,f164&fltt=2&invt=2', 12000);
+          var eArr = etfA && etfA.data && etfA.data.diff || [];
+          var s5 = 0, s1 = 0, has5 = false, has1 = false;
+          eArr.forEach(function (x) {
+            if (x.f164 != null && isFinite(+x.f164)) { s5 += +x.f164; has5 = true }
+            if (x.f62 != null && isFinite(+x.f62)) { s1 += +x.f62; has1 = true }
+          });
+          if (has5) d.etfAinflow = s5 > 0;
+          else if (has1) d.etfAinflow = s1 > 0;
+          if (has5) d.etfAFlow5 = +(s5 / 1e8).toFixed(2); /* 亿 */
+          else if (has1) d.etfAFlow5 = +(s1 / 1e8).toFixed(2);
+        }
+      } catch (e) { }
+
+      /* ⑩ 黄金ETF资金流（东财 518880/518800，自动，替代 SPDR） */
+      try {
+        if (d.goldEtfFlow == null) {
+          var etfG = await fetchJSON('https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.518880,1.518800&fields=f12,f14,f62&fltt=2&invt=2', 12000);
+          var gArr = etfG && etfG.data && etfG.data.diff || [];
+          var gs = 0, ghas = false;
+          gArr.forEach(function (x) { if (x.f62 != null && isFinite(+x.f62)) { gs += +x.f62; ghas = true } });
+          if (ghas) { d.goldEtfFlow = +(gs / 1e8).toFixed(2); d.goldEtfFlowUnit = '亿' }
+        }
+      } catch (e) { }
+
+      /* ⑪ 美债10Y / 日债10Y → 美日利差自动估算（FRED 走 allorigins 代理；失败留空，手动输入优先） */
+      try {
+        if (d.us10Y == null || d.jp10Y == null) {
+          var us10Txt = await fetchJSON('https://api.allorigins.win/raw?url=' + encodeURIComponent('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10'), 15000);
+          if (typeof us10Txt === 'string') {
+            var uRows = us10Txt.trim().split('\n').map(function (l) { var p = l.split(','); return +p[1] }).filter(function (v) { return isFinite(v) && v > 0 });
+            if (uRows.length) d.us10Y = uRows[uRows.length - 1];
+          }
+        }
+      } catch (e) { }
+      try {
+        if (d.jp10Y == null) {
+          var jp10Txt = await fetchJSON('https://api.allorigins.win/raw?url=' + encodeURIComponent('https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01JPM156N'), 15000);
+          if (typeof jp10Txt === 'string') {
+            var jRows = jp10Txt.trim().split('\n').map(function (l) { var p = l.split(','); return +p[1] }).filter(function (v) { return isFinite(v) && v > 0 });
+            if (jRows.length) d.jp10Y = jRows[jRows.length - 1];
+          }
+        }
+      } catch (e) { }
+      if (d.usJpSpread == null && d.us10Y != null && d.jp10Y != null) d.usJpSpread = +(d.us10Y - d.jp10Y).toFixed(2);
+      /* 美日利差趋势：本地 5 日历史快照算动量（与 DXY 同法；首日无历史 → flat） */
+      if (d.usJpSpread != null && d.usJpSpreadTrend == null) {
+        var _sh = store.get('mr_spread_hist', {});
+        var _sd = ts2date(Date.now());
+        _sh[_sd] = d.usJpSpread;
+        var _sks = Object.keys(_sh).sort();
+        while (_sks.length > 20) { delete _sh[_sks.shift()] }
+        store.set('mr_spread_hist', _sh);
+        var _spast = null;
+        for (var _si = 0; _si < _sks.length; _si++) { if (_sks[_si] <= ts2date(Date.now() - 5 * 86400000)) _spast = _sh[_sks[_si]] }
+        if (_spast != null) d.usJpSpreadTrend = d.usJpSpread > _spast + 0.05 ? 'up' : (d.usJpSpread < _spast - 0.05 ? 'down' : 'flat');
+        else d.usJpSpreadTrend = 'flat';
+      }
+
+      /* ⑫ 10Y TIPS 趋势（FRED DFII10 走 allorigins 代理，自动；失败留空待手动） */
+      try {
+        if (d.tipsTrend == null) {
+          var tipsTxt = await fetchJSON('https://api.allorigins.win/raw?url=' + encodeURIComponent('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10'), 15000);
+          if (typeof tipsTxt === 'string' && tipsTxt.indexOf('-') >= 0) {
+            var tRows = tipsTxt.trim().split('\n').map(function (l) { var p = l.split(','); return +p[1] }).filter(function (v) { return isFinite(v) && v > 0 });
+            if (tRows.length >= 6) {
+              var lastV = tRows[tRows.length - 1];
+              var pastV = tRows[tRows.length - 6];
+              d.tips = lastV; d.tipsTrend = lastV < pastV - 0.03 ? 'down' : (lastV > pastV + 0.03 ? 'up' : 'flat');
+            }
+          }
+        }
+      } catch (e) { }
+
+      /* ⑬ VIX（FRED VIXCLS 走 allorigins 代理，自动；失败留空待手动） */
+      try {
+        if (d.vix == null) {
+          var vixTxt = await fetchJSON('https://api.allorigins.win/raw?url=' + encodeURIComponent('https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS'), 15000);
+          if (typeof vixTxt === 'string') {
+            var vRows = vixTxt.trim().split('\n').map(function (l) { var p = l.split(','); return +p[1] }).filter(function (v) { return isFinite(v) && v > 0 });
+            if (vRows.length) d.vix = vRows[vRows.length - 1];
+          }
+        }
+      } catch (e) { }
+
+      /* 手动输入优先于以上所有自动值：重新覆盖一遍 */
+      TB_MANUAL_KEYS.forEach(function (k) { if (manual[k] !== undefined && manual[k] !== null && manual[k] !== '') d[k] = manual[k]; });
+
+      /* tipsTrend：自动拉取失败且无手动 → 留空显示“未输入”，不再假默认 flat */
 
       if (errors.length) console.warn('[TB] 部分数据自动采集失败:', errors.join(' | '));
 
@@ -2971,11 +3095,11 @@
       var autoMap = {
         erp: data.erp, erpTop: data.erp, erpBot: data.erp,
         pbBelow: data.pbBelow, turnoverPct: data.turnoverPct, fundPos: data.fundPos,
-        etfInflow: data.etfInflow, policySignal: data.policy, socmPmiUp: data.socmPmiUp,
+        etfAinflow: data.etfAinflow, policySignal: data.policy, socmPmiUp: data.socmPmiUp,
         marginFastUp: data.marginGrowth, hotFundOpenAcct: data.hotFund, northOutflow: data.northOut, sentimentHigh: data.sentiment,
         usJpSpreadDown: data.usJpSpreadTrend, cftcUsdJpyLong: data.cftcUsdJpy, jpWageCpiUp: data.jpCpi, bojHawkish: data.boj, fxIntervene: data.fxIntervene,
         tipsTopDown: data.tipsTrend, tipsBottomUp: data.tipsTrend, comexLongLow: data.comexLong, comexLongHigh: data.comexLong,
-        etfOutflowEnd: data.goldEtfFlow, etfInflow: data.goldEtfFlow, cbBuyHigh: data.cbBuy, safeHavenUp: data.safeHaven,
+        etfOutflowEnd: data.goldEtfFlow, goldEtfInflow: data.goldEtfFlow, cbBuyHigh: data.cbBuy, safeHavenUp: data.safeHaven,
         dxyUp: data.dxyTrend, riskOn: data.vix
       };
       var rowsHtml = result.rows.map(function (r) {
@@ -3007,9 +3131,20 @@
         if (data.pmi != null) autoSummary += 'PMI=' + data.pmi + (data.socmPmiUp != null ? '（环比' + (data.socmPmiUp > 0 ? '+' : '') + data.socmPmiUp + '）' : '') + ' · ';
         if (data.cpi != null) autoSummary += 'CPI同比=' + data.cpi + '% · ';
         if (data.erp != null) autoSummary += 'ERP=' + data.erp + '% · ';
+        if (data.cn10Y != null) autoSummary += '中债10Y=' + data.cn10Y + '% · ';
         if (data.dxy != null) autoSummary += 'DXY=' + data.dxy + ' · ';
         if (data.usdJpy != null) autoSummary += 'USDJPY=' + data.usdJpy + ' · ';
-        if (data.tipsTrend) autoSummary += 'TIPS=' + data.tipsTrend + ' · ';
+        if (data.tips != null) autoSummary += 'TIPS=' + data.tips + '%(' + (data.tipsTrend || '—') + ') · ';
+        if (data.vix != null) autoSummary += 'VIX=' + data.vix + ' · ';
+        if (data.usJpSpread != null) autoSummary += '美日利差=' + data.usJpSpread + '% · ';
+        if (data.marginGrowth != null) autoSummary += '两隆5日=' + data.marginGrowth + '% · ';
+        if (data.turnoverPct != null) autoSummary += '成交额分位=' + data.turnoverPct + '% · ';
+        if (data.pbBelow != null) autoSummary += '破净占比=' + data.pbBelow + '% · ';
+        if (data.north5Sum != null) autoSummary += '北向5日=' + data.north5Sum + '亿 · ';
+        if (data.etfAFlow5 != null) autoSummary += '宽基ETF净流入=' + data.etfAFlow5 + '亿 · ';
+        if (data.goldEtfFlow != null) autoSummary += '黄金ETF净流入=' + data.goldEtfFlow + (data.goldEtfFlowUnit || '万') + ' · ';
+        if (data.us10Y != null) autoSummary += '美债10Y=' + data.us10Y + '% · ';
+        if (data.jp10Y != null) autoSummary += '日债10Y=' + data.jp10Y + '% · ';
         autoSummary += '</div>';
         if (autoSummary.length < 60) autoSummary = ''; // 啥都没采到就不显示
       }
@@ -3129,17 +3264,17 @@
         { key: 'pbBelow', label: '破净股占比（%）', placeholder: '如 18' },
         { key: 'turnoverPct', label: '全A成交额历史分位（%）', placeholder: '如 25' },
         { key: 'fundPos', label: '偏股公募仓位（%）', placeholder: '如 72' },
+        { key: 'etfAinflow', label: '宽基ETF 5日主力净流入（亿，正数=净流入，留空=自动拉取）', placeholder: '如 12.5（可留空）' },
         { key: 'policy', label: '政策信号（loose/neutral/tight）', placeholder: '如 neutral' },
         { key: 'marginGrowth', label: '两融余额周增速（%）', placeholder: '如 5' },
         { key: 'sentiment', label: '市场情绪（high/mid/low）', placeholder: '如 mid' },
-        { key: 'usJpSpread', label: '美日10Y利差（%）', placeholder: '如 2.5' },
-        { key: 'usJpSpreadTrend', label: '美日利差趋势（up/down/flat）', placeholder: '如 down' },
+        { key: 'usJpSpread', label: '美日10Y利差（%，自动拉取失败时手动填，留空=自动）', placeholder: '如 2.5（可留空）' },
         { key: 'cftcUsdJpy', label: 'CFTC USDJPY 多头分位（%）', placeholder: '如 85' },
         { key: 'jpCpi', label: '日本核心CPI（%）', placeholder: '如 1.8' },
         { key: 'boj', label: '日本央行态度（hawkish/dovish/neutral）', placeholder: '如 neutral' },
         { key: 'tipsTrend', label: '10Y TIPS 趋势（up/down/flat）', placeholder: '如 down' },
-        { key: 'comexLong', label: 'COMEX黄金投机多头分位（%）', placeholder: '如 45' },
-        { key: 'goldEtfFlow', label: '近7日黄金ETF净流入（吨，负为流出）', placeholder: '如 -5' },
+        { key: 'comexLong', label: 'COMEX黄金投机多头分位（%，CFTC无公开接口需手动）', placeholder: '如 45' },
+        { key: 'goldEtfFlow', label: '黄金ETF当日主力净流入（亿，留空=自动拉取）', placeholder: '如 3.2（可留空）' },
         { key: 'cbBuy', label: '全球央行月度购金（吨）', placeholder: '如 55' },
         { key: 'dxyTrend', label: '美元指数趋势（up/down/flat）', placeholder: '如 flat' },
         { key: 'vix', label: '当前 VIX 值', placeholder: '如 16' }
@@ -3201,7 +3336,7 @@
       var snaps = await snapAll();
       var today = ts2date(Date.now());
       /* 只看已回填（有 hitDir）且 date <= today 的快照；此时 status 已是 done，之前 filter pending 永远空 */
-      var doneSnaps = snaps.filter(function (x) { return x.hitDir != null && x.date <= today });
+      var doneSnaps = snaps.filter(function (x) { return x.hitDir != null && x.date <= today && !x.tbBumped });
       if (!doneSnaps.length) return;
       var tbSnaps = await tbSnapAll();
       var byDateSchema = {};
@@ -3211,7 +3346,7 @@
         var s = doneSnaps[i];
         var d = s.date;
         var dateSnaps = byDateSchema[d];
-        if (!dateSnaps) continue; // 当天没有顶底仪表盘快照就跳过
+        if (!dateSnaps) { s.tbBumped = true; continue; } // 当天没有顶底仪表盘快照就跳过
         // 方向命中=true 且 A股底部仪表盘 ≥50 分 → bump 底部触发因子权重 ↑
         if (s.hitDir === true && dateSnaps['cn-bot'] && dateSnaps['cn-bot'].score >= 50) {
           var ids = TB_SCHEMAS['cn-bot'].factors.filter(function (f) {
@@ -3236,7 +3371,9 @@
           }).map(function (f) { return f.id });
           if (ids3.length) { await bumpTBWeights('cn-top', ids3, false); bumped++; }
         }
+        s.tbBumped = true; /* 标记已处理，避免每次回填重复加减权重 */
       }
+      await snapSaveAll(snaps);
       if (bumped > 0) console.log('[reviewTBBackfill] 顶底仪表盘权重进化次数=' + bumped);
     }
     /* 注意：reviewTBBackfill 已在下方 reviewBackfill 内部直接调用，不再用 patch 包装 */
@@ -6501,25 +6638,25 @@
     $('rv-refresh').addEventListener('click', refreshReview);
     $('rv-csv').addEventListener('click', reviewCSV);
     $('rv-backup').addEventListener('click', reviewBackup);
-    $('rv-clear').addEventListener('click', function () {
-      var arr = store.get('mr_fcSnap', []);
+    $('rv-clear').addEventListener('click', async function () {
+      var arr = await snapAll();
       if (!arr.length) return toast('暂无数据');
       if (!confirm('确定要清空全部 ' + arr.length + ' 条推演数据吗？\n此操作不可恢复！建议先点💾备份JSON再清空。')) return;
-      store.set('mr_fcSnap', []);
+      await snapClearAll();
       toast('🗑 已清空全部推演数据');
       renderReview();
     });
     /* 事件委托：单条删除 + 按基金名批量删除 */
-    document.addEventListener('click', function (e) {
+    document.addEventListener('click', async function (e) {
       var delAll = e.target.closest('.rv-delete-all');
       if (delAll) {
         e.stopPropagation();
-        var code = delAll.getAttribute('data-code');
-        var arr = store.get('mr_fcSnap', []);
-        var matches = arr.filter(function (x) { return x.code === code });
+        var tkey = delAll.getAttribute('data-tkey');
+        var arr = await snapAll();
+        var matches = arr.filter(function (x) { return (x.type || '') + '|' + x.code === tkey });
         if (!matches.length) return toast('没有该标的数据');
         if (!confirm('确定删除 ' + matches[0].name + ' 的全部 ' + matches.length + ' 条推演数据吗？')) return;
-        store.set('mr_fcSnap', arr.filter(function (x) { return x.code !== code }));
+        await snapSaveAll(arr.filter(function (x) { return (x.type || '') + '|' + x.code !== tkey }));
         toast('🗑 已删除 ' + matches[0].name + ' ×' + matches.length);
         renderReview();
         return;
@@ -6529,13 +6666,14 @@
         var log = delOne.closest('.rv-log');
         if (!log) return;
         var c = log.getAttribute('data-code');
+        var ty = log.getAttribute('data-type') || '';
         var d = log.getAttribute('data-date');
         var dm = log.getAttribute('data-dom');
-        var arr2 = store.get('mr_fcSnap', []);
+        var arr2 = await snapAll();
         var before = arr2.length;
-        var filtered = arr2.filter(function (x) { return !(x.code === c && x.date === d && x.dom === dm) });
+        var filtered = arr2.filter(function (x) { return !((x.type || '') + '|' + x.code === ty + '|' + c && x.date === d && x.dom === dm) });
         if (filtered.length === before) return toast('未找到这条数据');
-        store.set('mr_fcSnap', filtered);
+        await snapSaveAll(filtered);
         toast('🗑 已删除 1 条推演');
         renderReview();
       }
@@ -6715,10 +6853,12 @@
       var arr = await snapAll();
       var today = ts2date(Date.now());
       /* 允许回填今日快照（盘中价格持续更新）——之前 date < today 导致当日推演永远卡在 pending */
-      var pending = arr.filter(function (x) { return x.status === 'pending' && x.date <= today });
+      /* 待回填：pending + 当日已回填但行情还在更新的（盘中推演被旧价定格，收盘后重算） */
+      var pending = arr.filter(function (x) { return x.date <= today && (x.status === 'pending' || (x.date === today && x.actualPrice != null)) });
       var filled = 0, failed = 0;
       for (var i = 0; i < pending.length; i++) {
         var s = pending[i];
+        var wasPending = s.status === 'pending';
         try {
           var q = await quoteFor({ type: s.type, code: s.code });
           if (q && q.price > 0 && s.price > 0) {
@@ -6730,7 +6870,8 @@
             s.hitZone = zoneArr ? (q.price >= zoneArr[0] && q.price <= zoneArr[1]) : null;
             s.status = 'done';
             filled++;
-            if (s.hitDir != null && s.locks) {
+            /* 权重进化只在首次回填时计入，当日重算不重复加减 */
+            if (wasPending && s.hitDir != null && s.locks) {
               var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
               if (on.length) { try { await bumpLockWeights(on, s.hitDir === true) } catch (_) { } }
             }
@@ -6762,15 +6903,15 @@
         + cellHtml('区间命中率', st.zoneHit + '/' + st.done + ' · ' + (st.zoneRate == null ? '--' : st.zoneRate.toFixed(1) + '%'))
         + '</div>';
       var by = {};
-      arr.forEach(function (x) { var b = by[x.code] = by[x.code] || { name: x.name, n: 0, done: 0, dir: 0, zone: 0 }; b.name = x.name; b.n++; if (x.status === 'done') { b.done++; if (x.hitDir) b.dir++; if (x.hitZone) b.zone++ } });
+      arr.forEach(function (x) { var k = (x.type || '') + '|' + x.code; var b = by[k] = by[k] || { key: k, code: x.code, name: x.name, n: 0, done: 0, dir: 0, zone: 0 }; b.name = x.name; b.n++; if (x.status === 'done') { b.done++; if (x.hitDir === true) b.dir++; if (x.hitZone === true) b.zone++ } });
       var items = Object.keys(by).map(function (c) { return by[c] }).sort(function (a, b) { return b.done - a.done });
       $('rv-byitem').innerHTML = items.length ? items.map(function (b) {
         var dr = b.done ? b.dir / b.done * 100 : null;
         var zr = b.done ? b.zone / b.done * 100 : null;
         var fill = b.n ? b.done / b.n * 100 : 0;
-        var score = b.done ? (dr || 50) * 0.5 + (zr || 50) * 0.5 : 0;
+        var score = b.done ? ((dr == null ? 50 : dr) * 0.5 + (zr == null ? 50 : zr) * 0.5) : 0;
         return '<div class="rv-item">'
-          + '<span class="rv-delete-all" data-code="' + esc(b.code) + '" title="删除 ' + esc(b.name) + ' 的全部推演数据">✕ 全部</span>'
+          + '<span class="rv-delete-all" data-tkey="' + esc(b.key) + '" title="删除 ' + esc(b.name) + ' 的全部推演数据">✕ 全部</span>'
           + '<div class="rv-item-top">'
           + '<span class="rv-name">' + esc(b.name) + '</span>'
           + '<span class="rv-badge ' + (score >= 60 ? 'good' : score >= 45 ? 'mid' : 'bad') + '">' + (b.done ? score.toFixed(0) + '分' : '新样本') + '</span>'
@@ -6796,7 +6937,7 @@
         var actualLine = isDone && s.actualPrice != null
           ? '<div class="rv-sub">' + fmtN(s.price) + ' → <b class="' + (s.actualPct >= 0 ? 'up' : 'dn') + '">' + fmtN(s.actualPrice) + '</b> <span class="flat">(' + fmtPct(s.actualPct) + ')</span></div>'
           : '<div class="rv-sub">' + fmtN(s.price) + ' <span class="flat">（推演价）</span></div>';
-        return '<div class="rv-log ' + (isDone ? '' : 'rv-log-pending') + '" data-code="' + esc(s.code) + '" data-date="' + s.date + '" data-dom="' + s.dom + '">'
+        return '<div class="rv-log ' + (isDone ? '' : 'rv-log-pending') + '" data-code="' + esc(s.code) + '" data-type="' + esc(s.type || '') + '" data-date="' + s.date + '" data-dom="' + s.dom + '">'
           + '<div class="rv-log-left">'
           + '<div class="rv-name">' + esc(s.name) + '</div>'
           + '<div class="rv-sub">' + s.date + '</div>'
