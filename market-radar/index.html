@@ -725,10 +725,6 @@
         <div id="watch-empty" class="empty" data-inspector-id="html:1c397fa9:25">还没有自选<br
             data-inspector-id="html:1c397fa9:26">去「A股 / 基金 / 币圈 / 金银」页搜索或点开标的，<br
             data-inspector-id="html:1c397fa9:27">在详情页点 ★ 加入自选</div>
-        <div class="mini-btns">
-          <button class="btn" id="watch-push">☁️上传Gitee</button>
-          <button class="btn" id="watch-pull">⬇️从Gitee拉取</button>
-        </div>
       </section>
 
       <section class="page" id="page-stock" data-inspector-id="html:1c397fa9:31">
@@ -7135,8 +7131,6 @@
       }
       refreshMapBoards(true);
     }
-    var _wp = $('watch-push'); if (_wp) _wp.addEventListener('click', pushWatch);
-    var _wpl = $('watch-pull'); if (_wpl) _wpl.addEventListener('click', pullWatch);
     var _rp = $('rv-push'); if (_rp) _rp.addEventListener('click', pushReview);
     var _rpl = $('rv-pull'); if (_rpl) _rpl.addEventListener('click', pullReview);
     var _fp = $('fc-push'); if (_fp) _fp.addEventListener('click', pushForecast);
