@@ -1829,18 +1829,15 @@
     /* 基金K线：天天基金 fund.eastmoney.com pingzhongdata.js script tag（腾讯 ifzq 2026-12 WAF 封死彻底下线） */
     async function fundKlines(code, n) {
       n = n || 320;
-      var arr2 = null;
-      for (var attempt = 0; attempt < 2; attempt++) {
-        try {
-          if (attempt > 0) await new Promise(function (r) { setTimeout(r, 1000) });
-          await loadScriptVars('https://fund.eastmoney.com/pingzhongdata/' + encodeURIComponent(code) + '.js?v=' + (Date.now() % 1000000));
-          try { arr2 = window.Data_netWorthTrend } catch (e) { }
-          try { delete window.Data_netWorthTrend } catch (e) { }
-          if (arr2 && arr2.length) {
-            return arr2.slice(-n).map(function (p) { var y = parseFloat(p.y); return { d: ts2date(p.x), o: y, c: y, h: y, l: y, v: 0 } });
-          }
-        } catch (e) { }
-      }
+      try {
+        await loadScriptVars('https://fund.eastmoney.com/pingzhongdata/' + encodeURIComponent(code) + '.js?v=' + (Date.now() % 1000000), null, 5000);
+        var arr2 = null;
+        try { arr2 = window.Data_netWorthTrend } catch (e) { }
+        try { delete window.Data_netWorthTrend } catch (e) { }
+        if (arr2 && arr2.length) {
+          return arr2.slice(-n).map(function (p) { var y = parseFloat(p.y); return { d: ts2date(p.x), o: y, c: y, h: y, l: y, v: 0 } });
+        }
+      } catch (e) { }
       throw new Error('天天基金不可用');
     }
     /* ===== 基金 F10 档案：概况 / 阶段涨幅 / 重仓持仓 / 分红 ===== */

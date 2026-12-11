@@ -342,13 +342,6 @@
   </url>
   
   <url>
-    <loc>https://2486125878.github.io/tags/vue/</loc>
-    <lastmod>2026-12-11</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.2</priority>
-  </url>
-  
-  <url>
     <loc>https://2486125878.github.io/tags/%E5%88%9B%E5%BB%BA%E5%8D%9A%E5%AE%A2%E8%AE%B0%E5%BD%95/</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
@@ -356,7 +349,7 @@
   </url>
   
   <url>
-    <loc>https://2486125878.github.io/tags/jQuery/</loc>
+    <loc>https://2486125878.github.io/tags/vue/</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.2</priority>
@@ -370,14 +363,21 @@
   </url>
   
   <url>
-    <loc>https://2486125878.github.io/tags/php/</loc>
+    <loc>https://2486125878.github.io/tags/javascript/</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.2</priority>
   </url>
   
   <url>
-    <loc>https://2486125878.github.io/tags/javascript/</loc>
+    <loc>https://2486125878.github.io/tags/jQuery/</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.2</priority>
+  </url>
+  
+  <url>
+    <loc>https://2486125878.github.io/tags/php/</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.2</priority>
@@ -391,14 +391,14 @@
   </url>
   
   <url>
-    <loc>https://2486125878.github.io/tags/mysql/</loc>
+    <loc>https://2486125878.github.io/tags/HTML/</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.2</priority>
   </url>
   
   <url>
-    <loc>https://2486125878.github.io/tags/HTML/</loc>
+    <loc>https://2486125878.github.io/tags/mysql/</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.2</priority>
