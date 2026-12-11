@@ -5832,7 +5832,6 @@
     async function refreshForecast(force) {
       var box = $('fc-rows');
       if (!box) return;
-      if (fcBusy) return;
       if (!force && Date.now() - fcLast < 30000) return;
       var items = fcItems();
       if (!items.length) {
