@@ -6858,7 +6858,6 @@
       try { await reviewTBBackfill() } catch (e) {}
       return { filled: filled, failed: failed, total: pending.length, failedNames: failedNames, waiting: waiting };
     }
-    }
     function reviewStats(arr) {
       var done = arr.filter(function (x) { return x.status === 'done' });
       var dirHit = done.filter(function (x) { return x.hitDir === true }).length;
