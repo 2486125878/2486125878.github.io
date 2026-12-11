@@ -5855,7 +5855,7 @@
           } catch (e) { }
         }
         if (coinSym.length) { try { var cm = await coinQuotes(coinSym); Object.keys(cm).forEach(function (s) { quotes['C' + s] = cm[s] }) } catch (e) { } }
-        var needRebuild = !box.children.length || box.querySelector('.loading') || box.querySelector('.empty') || box.querySelectorAll('.fc-card').length !== items.length;
+        var needRebuild = force || !box.children.length || box.querySelector('.loading') || box.querySelector('.empty') || box.querySelectorAll('.fc-card').length !== items.length;
         if (needRebuild) {
           box.innerHTML = items.map(fcCardHtml).join('');
           Array.prototype.forEach.call(box.querySelectorAll('.fc-card'), function (el) {
