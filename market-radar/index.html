@@ -2071,6 +2071,9 @@
     async function fetchFundamentals(secu) {
       return apiDC('RPT_F10_FINANCE_MAINFINADATA', '&filter=' + encodeURIComponent('(SECUCODE="' + secu + '")') + '&sortColumns=REPORT_DATE&sortTypes=-1&source=HSF10&client=PC', 2);
     }
+    async function fetchValuation(secu) {
+      return apiDC('RPT_VALUEANALYSIS_DET', '&filter=' + encodeURIComponent('(SECUCODE="' + secu + '")') + '&sortColumns=TRADE_DATE&sortTypes=-1', 1);
+    }
     async function fetchHolderNum(secu) {
       var rows = await apiDC('RPT_HOLDERNUMLATEST', '&filter=' + encodeURIComponent('(SECUCODE="' + secu + '")'), 1);
       return rows[0] || null;
@@ -2210,10 +2213,11 @@
       var c = extraCache[key];
       if (c && !force && Date.now() - c.ts < 300000) return c;
       var secu = toSecuCode(it.code);
-      var fund = null, anns = [], holder = null, insider = [];
+      var fund = null, val = null, anns = [], holder = null, insider = [];
       if (secu) {
-        var rs = await Promise.allSettled([fetchFundamentals(secu), fetchAnnouncements(it.code.slice(2), it), fetchHolderNum(secu), fetchInsider(it.code.slice(2))]);
+        var rs = await Promise.allSettled([fetchFundamentals(secu), fetchValuation(secu), fetchAnnouncements(it.code.slice(2), it), fetchHolderNum(secu), fetchInsider(it.code.slice(2))]);
         if (rs[0].status === 'fulfilled' && rs[0].value.length) fund = rs[0].value;
+        if (rs[1].status === 'fulfilled' && rs[1].value.length) val = rs[1].value[0];
         if (rs[1].status === 'fulfilled') anns = rs[1].value;
         if (rs[2].status === 'fulfilled') holder = rs[2].value;
         if (rs[3].status === 'fulfilled') insider = rs[3].value;
@@ -2221,7 +2225,7 @@
       var news = [], macro = {};
       try { news = await fetchNewsCached() } catch (e) { }
       try { macro = await fetchMacroCached() } catch (e) { }
-      var val = { fund: fund, anns: anns, holder: holder, insider: insider, news: news, macro: macro, ts: Date.now() };
+      var val = { fund: fund, val: val, anns: anns, holder: holder, insider: insider, news: news, macro: macro, ts: Date.now() };
       extraCache[key] = val;
       return val;
     }
@@ -2260,6 +2264,17 @@
             + cellHtml('销售毛利率', fmtN(r.XSMLL, 2) + '%')
             + cellHtml('资产负债率', fmtN(r.ZCFZL, 2) + '%')
             + cellHtml('EPS(基本)', fmtN(r.EPSJB, 2) + '元')
+            + '</div></div>';
+        }
+        if (ex.val) {
+          var v = ex.val;
+          html += '<div class="sig-card"><div class="sec-title" style="margin-top:0">估值（' + ((v.TRADE_DATE || '').slice(0, 10)) + '）</div><div class="d-grid">'
+            + cellHtml('PE(TTM)', fmtN(v.PE_TTM, 2) + '倍')
+            + cellHtml('PB(MRQ)', fmtN(v.PB_MRQ, 2) + '倍')
+            + cellHtml('PS(TTM)', fmtN(v.PS_TTM, 2) + '倍')
+            + cellHtml('PCF(OCF)', fmtN(v.PCF_OCF_TTM, 2) + '倍')
+            + cellHtml('股息率', fmtN(v.DV_RATIO, 2) + '%')
+            + cellHtml('总市值', fmtN(v.TOTAL_MARKET_CAP / 1e8, 1) + '亿')
             + '</div></div>';
         }
         if (ex.holder) {
