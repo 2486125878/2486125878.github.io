@@ -1340,7 +1340,12 @@
         🔑 Token 已内置（私有仓库读写自动生效，无需配置）<br>
         💡 如需换 Token：F12 → Console → <code>localStorage.setItem('mr_gitee_token','新token')</code>
       </div>
-      <div class="note">数据本地存储，无需联网同步。</div>
+      <div class="mini-btns" style="margin-bottom:12px">
+        <button class="btn btn-sm" id="sync-all-overwrite">📤 一键覆盖上传全部</button>
+        <button class="btn btn-sm" id="sync-all-pull">📥 一键全部拉取</button>
+        <button class="btn btn-sm" id="sync-auto">🔄 智能自动合并</button>
+      </div>
+      <div class="note">数据范围：自选 / 复盘 / 推演 三项。自选双向智能去重合并；复盘和推演覆盖同步。</div>
     </div>
   </div>
 
