@@ -6810,84 +6810,54 @@
           || (x.type === 'fund' && x.status === 'done' && x.actualPct === 0 && x.date < today));
       });
       var filled = 0, failed = 0, waiting = 0, failedNames = [];
-      for (var i = 0; i < pending.length; i++) {
-        var s = pending[i];
-        var wasPending = s.status === 'pending';
-        try {
-          if (s.type === 'fund') {
-            /* fundmobapi first (fast), nav series as fallback */
-            var qf = await quoteFor({ type: 'fund', code: s.code });
-            if (qf && qf.price > 0 && s.price > 0) {
-              s.actualPrice = qf.price;
-              s.actualPct = (qf.price / s.price - 1) * 100;
-              s.hitDir = judgeDir(s.dom, s.actualPct);
-              var zoneArrF = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
-              s.hitZone = zoneArrF ? (qf.price >= zoneArrF[0] && qf.price <= zoneArrF[1]) : null;
-              s.status = 'done';
-              filled++;
-              if (wasPending && s.hitDir != null && s.locks) {
-                var onF = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
-                if (onF.length) { try { await bumpLockWeights(onF, s.hitDir === true) } catch (_) { } }
-              }
-            } else {
-              try {
-                var series = await fundNavSeries(s.code);
-                if (series && series.length >= 2) {
-                  var lastIdx = series.length - 1;
-                  var navD = series[lastIdx].y, navPrev = series[lastIdx - 1].y;
-                  if (navPrev > 0) {
-                    s.actualPrice = navD;
-                    s.actualPct = (navD / navPrev - 1) * 100;
-                    s.hitDir = judgeDir(s.dom, s.actualPct);
-                    var zoneArrF2 = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
-                    s.hitZone = zoneArrF2 ? (navD >= zoneArrF2[0] && navD <= zoneArrF2[1]) : null;
-                    s.status = 'done';
-                    filled++;
-                    if (wasPending && s.hitDir != null && s.locks) {
-                      var onF2 = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
-                      if (onF2.length) { try { await bumpLockWeights(onF2, s.hitDir === true) } catch (_) { } }
-                    }
-                  }
-                }
-              } catch (e) { }
-              if (s.status !== 'done') waiting++;
-            }
-          } else {
+      /* Process all pending in parallel for speed */
+      var results = await Promise.allSettled(pending.map(function(s) {
+        return (async function() {
+          var wasPending = s.status === 'pending';
+          try {
             var actualPrice = null;
-            if (s.date < today) {
-              try {
-                var kl = await klinesFor({ type: s.type, code: s.code }, 'day');
-                for (var bi = 0; bi < kl.length; bi++) { if (kl[bi].d === s.date) { if (kl[bi].c > 0) actualPrice = kl[bi].c; break } }
-              } catch (e) { }
-            }
-            if (actualPrice == null) {
-              var q = await quoteFor({ type: s.type, code: s.code });
-              if (q && q.price > 0) actualPrice = q.price;
+            if (s.type === 'fund') {
+              var qf = await quoteFor({ type: 'fund', code: s.code });
+              if (qf && qf.price > 0) actualPrice = qf.price;
+            } else {
+              if (s.date < today) {
+                try {
+                  var kl = await klinesFor({ type: s.type, code: s.code }, 'day');
+                  for (var bi = 0; bi < kl.length; bi++) { if (kl[bi].d === s.date) { if (kl[bi].c > 0) actualPrice = kl[bi].c; break } }
+                } catch (e) { }
+              }
+              if (actualPrice == null) {
+                var q = await quoteFor({ type: s.type, code: s.code });
+                if (q && q.price > 0) actualPrice = q.price;
+              }
             }
             if (actualPrice != null && s.price > 0) {
-            var base = s.price;
-            s.actualPrice = actualPrice;
-            s.actualPct = (actualPrice / base - 1) * 100;
-            s.hitDir = judgeDir(s.dom, s.actualPct);
-            var zoneArr = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
-            s.hitZone = zoneArr ? (actualPrice >= zoneArr[0] && actualPrice <= zoneArr[1]) : null;
-            s.status = 'done';
-            filled++;
-            if (wasPending && s.hitDir != null && s.locks) {
-              var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
-              if (on.length) { try { await bumpLockWeights(on, s.hitDir === true) } catch (_) { } }
+              var base = s.prevClose || s.price;
+              s.actualPrice = actualPrice;
+              s.actualPct = (actualPrice / base - 1) * 100;
+              s.hitDir = judgeDir(s.dom, s.actualPct);
+              var zoneArr = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
+              s.hitZone = zoneArr ? (actualPrice >= zoneArr[0] && actualPrice <= zoneArr[1]) : null;
+              s.status = 'done';
+              if (wasPending && s.hitDir != null && s.locks) {
+                var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
+                if (on.length) { try { await bumpLockWeights(on, s.hitDir === true) } catch (_) { } }
+              }
             }
-            } else {
-              failed++;
-              failedNames.push((s.name || s.code));
-            }
-          }
-        } catch (e) { failed++; failedNames.push((s.name || s.code) + '(异常)'); console.warn('[reviewBackfill] 回填失败', s.type, s.code, s.name, e && e.message); }
-      }
+          } catch (e) { console.warn('[reviewBackfill] error', s.type, s.code, e && e.message); }
+        })();
+      }));
+      var filled = 0, failed = 0, waiting = 0, failedNames = [];
+      results.forEach(function(r, i) {
+        var s = pending[i];
+        if (s.status === 'done') filled++;
+        else if (s.actualPrice != null) failed++;
+        else waiting++;
+      });
       await snapSaveAll(arr);
-      // 顶底仪表盘联动（仅回填当日/昨日 A 股快照）
       try { await reviewTBBackfill() } catch (e) {}
       return { filled: filled, failed: failed, total: pending.length, failedNames: failedNames, waiting: waiting };
+    }
     }
     function reviewStats(arr) {
       var done = arr.filter(function (x) { return x.status === 'done' });
