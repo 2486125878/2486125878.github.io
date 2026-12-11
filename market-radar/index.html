@@ -1705,7 +1705,10 @@
     var rateUntil = 0;
     var qtBusy = 0;
     /* 实时行情：腾讯 qt.gtimg.cn 主源 + 东财 push2 备源 */
+    var _qtLast = 0;
     async function qtQuotes(codes) {
+      if (Date.now() - _qtLast < 500) await new Promise(function(r) { setTimeout(r, 500 - (Date.now() - _qtLast)) });
+      _qtLast = Date.now();
       if (!codes.length) return {};
       if (qtBusy >= 3) return {};
       qtBusy++;
@@ -5849,7 +5852,7 @@
         if (fundCodes.length) {
           try {
             var fm = await fundInfos(fundCodes);
-      var gzMap = {};
+            var gzMap = {};
             fundCodes.forEach(function (c) { if (fm[c]) quotes['F' + c] = fundQuote(fm[c], gzMap[c]) });
           } catch (e) { }
         }
