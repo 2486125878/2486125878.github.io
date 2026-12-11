@@ -5779,9 +5779,9 @@
         + '<div class="fc-prob"><div class="po" data-f="po-w" style="width:20%"></div><div class="pn" data-f="pn-w" style="width:60%"></div><div class="pd" data-f="pd-w" style="width:20%"></div></div>'
         + '<div class="fc-legend"><span>🔴 偏多 <b data-f="po">20%</b></span><span>⚪ 中性 <b data-f="pn">60%</b></span><span>🟢 偏空 <b data-f="pd">20%</b></span><span class="fc-score flat" data-f="score">待算</span></div>'
         + '<div class="fc-zones">'
-        + '<div class="fc-zone"><div class="k">🟢 偏空区间·20日</div><div class="v dn" data-f="bear">--</div></div>'
-        + '<div class="fc-zone"><div class="k">⚪ 中性区间·20日</div><div class="v" data-f="neutral">--</div></div>'
-        + '<div class="fc-zone"><div class="k">🔴 偏多区间·20日</div><div class="v up" data-f="bull">--</div></div>'
+        + '<div class="fc-zone"><div class="k">🟢 偏空区间·' + (fcPeriod === 'day' ? '20日' : fcPeriod === 'week' ? '20周' : fcPeriod === 'month' ? '20月' : '20年') + '</div><div class="v dn" data-f="bear">--</div></div>'
+        + '<div class="fc-zone"><div class="k">⚪ 中性区间·' + (fcPeriod === 'day' ? '20日' : fcPeriod === 'week' ? '20周' : fcPeriod === 'month' ? '20月' : '20年') + '</div><div class="v" data-f="neutral">--</div></div>'
+        + '<div class="fc-zone"><div class="k">🔴 偏多区间·' + (fcPeriod === 'day' ? '20日' : fcPeriod === 'week' ? '20周' : fcPeriod === 'month' ? '20月' : '20年') + '</div><div class="v up" data-f="bull">--</div></div>'
         + '</div>'
         + '<div class="fc-sig" data-f="signals"></div>'
         + '<div class="fc-meta"><div class="fc-watch">🎯 跟踪：' + esc(it.watch) + '<br>估值锚：' + (it.anchor ? fmtN(it.anchor.bear) + ' / ' + fmtN(it.anchor.base) + ' / ' + fmtN(it.anchor.bull) : '无预设锚点，按近期波动推算') + '</div></div>'
@@ -6819,62 +6819,44 @@
         var wasPending = s.status === 'pending';
         try {
           if (s.type === 'fund') {
-            /* 场外基金：优先用净值序列精确取当日净值；失败则用 fundmobapi 实时估值兜底 */
-            var series = null;
-            try { series = await fundNavSeries(s.code) } catch (e) { series = null }
-            var idxAt = -1;
-            if (series && series.length) {
-              for (var k2 = 0; k2 < series.length; k2++) { if (series[k2].d === s.date) { idxAt = k2; break } }
-            }
-            if (idxAt >= 1) {
-              var navD = series[idxAt].y, navPrev = series[idxAt - 1].y;
-              s.actualPrice = navD;
-              s.actualPct = (navD / navPrev - 1) * 100;
+            /* fundmobapi first (fast), nav series as fallback */
+            var qf = await quoteFor({ type: 'fund', code: s.code });
+            if (qf && qf.price > 0 && s.price > 0) {
+              s.actualPrice = qf.price;
+              s.actualPct = (qf.price / s.price - 1) * 100;
               s.hitDir = judgeDir(s.dom, s.actualPct);
               var zoneArrF = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
-              s.hitZone = zoneArrF ? (navD >= zoneArrF[0] && navD <= zoneArrF[1]) : null;
+              s.hitZone = zoneArrF ? (qf.price >= zoneArrF[0] && qf.price <= zoneArrF[1]) : null;
               s.status = 'done';
               filled++;
               if (wasPending && s.hitDir != null && s.locks) {
                 var onF = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
                 if (onF.length) { try { await bumpLockWeights(onF, s.hitDir === true) } catch (_) { } }
               }
-            } else if (series && series.length >= 2) {
-              /* 净值序列有数据但精确日期没找到（可能是非交易日或数据延迟）→ 用最近可用净值 */
-              var lastIdx = series.length - 1;
-              var navD2 = series[lastIdx].y, navPrev2 = series[lastIdx - 1].y;
-              s.actualPrice = navD2;
-              s.actualPct = (navD2 / navPrev2 - 1) * 100;
-              s.hitDir = judgeDir(s.dom, s.actualPct);
-              var zoneArrF2 = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
-              s.hitZone = zoneArrF2 ? (navD2 >= zoneArrF2[0] && navD2 <= zoneArrF2[1]) : null;
-              s.status = 'done';
-              filled++;
-              if (wasPending && s.hitDir != null && s.locks) {
-                var onF2 = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
-                if (onF2.length) { try { await bumpLockWeights(onF2, s.hitDir === true) } catch (_) { } }
-              }
             } else {
-              /* 净值序列拉不到 → 用 fundmobapi 实时行情兜底 */
-              var qf = await quoteFor({ type: 'fund', code: s.code });
-              if (qf && qf.price > 0 && s.price > 0) {
-                s.actualPrice = qf.price;
-                s.actualPct = (qf.price / s.price - 1) * 100;
-                s.hitDir = judgeDir(s.dom, s.actualPct);
-                var zoneArrF3 = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
-                s.hitZone = zoneArrF3 ? (qf.price >= zoneArrF3[0] && qf.price <= zoneArrF3[1]) : null;
-                s.status = 'done';
-                filled++;
-                if (wasPending && s.hitDir != null && s.locks) {
-                  var onF3 = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
-                  if (onF3.length) { try { await bumpLockWeights(onF3, s.hitDir === true) } catch (_) { } }
+              try {
+                var series = await fundNavSeries(s.code);
+                if (series && series.length >= 2) {
+                  var lastIdx = series.length - 1;
+                  var navD = series[lastIdx].y, navPrev = series[lastIdx - 1].y;
+                  if (navPrev > 0) {
+                    s.actualPrice = navD;
+                    s.actualPct = (navD / navPrev - 1) * 100;
+                    s.hitDir = judgeDir(s.dom, s.actualPct);
+                    var zoneArrF2 = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
+                    s.hitZone = zoneArrF2 ? (navD >= zoneArrF2[0] && navD <= zoneArrF2[1]) : null;
+                    s.status = 'done';
+                    filled++;
+                    if (wasPending && s.hitDir != null && s.locks) {
+                      var onF2 = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
+                      if (onF2.length) { try { await bumpLockWeights(onF2, s.hitDir === true) } catch (_) { } }
+                    }
+                  }
                 }
-              } else {
-                var latestD = series && series.length ? series[series.length - 1].d : null;
-                if (!latestD || latestD <= s.date) waiting++;
-                else { failed++; failedNames.push((s.name || s.code) + '(无当日净值)'); }
-              }
+              } catch (e) { }
+              if (s.status !== 'done') waiting++;
             }
+          } else {
           } else {
             var actualPrice = null;
             if (s.date < today) {
