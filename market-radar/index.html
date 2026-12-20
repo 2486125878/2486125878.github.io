@@ -1506,16 +1506,20 @@
       }, 400);
     }
 
-    async function fetchJSON(url, timeoutMs) {
+    async function fetchJSON(url, timeoutMs, opts) {
       timeoutMs = timeoutMs || 12000;
       var ctl = new AbortController();
       var t = setTimeout(function () { ctl.abort() }, timeoutMs);
       try {
-        var r = await fetch(url, { signal: ctl.signal });
+        var init = { signal: ctl.signal };
+        if (opts) { if (opts.referrerPolicy) init.referrerPolicy = opts.referrerPolicy; if (opts.headers) init.headers = opts.headers; if (opts.method) init.method = opts.method; if (opts.body) init.body = opts.body }
+        var r = await fetch(url, init);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return await r.json();
       } finally { clearTimeout(t) }
     }
+    /* 东财公告/新闻接口对 github.io 等外部 Referer 会返回 567 风控；不带 Referer 时正常返回 ACAO:* */
+    var NO_REF = { referrerPolicy: 'no-referrer' };
     /* ashareapi 专用：全局单飞队列 + 强制 3 秒间隔 + 429 退避（免费版同一 IP 同一时间只能稳定拉 1 只股票） */
     var _ashareRunning = false, _asharePending = [];
     function fetchAshare(url) {
@@ -2082,27 +2086,16 @@
       return apiDC('RPT_EXECUTIVE_HOLD_DETAILS', '&filter=' + encodeURIComponent('(SECURITY_CODE="' + code6 + '")') + '&sortColumns=CHANGE_DATE&sortTypes=-1', 10);
     }
     async function fetchAnnouncements(code6, it) {
-      /* 东财 fetchJSON 为主源（simple GET 不触发 OPTIONS，ACAO:* 正常返回）；巨潮 fetch 兜底 */
+      /* 东财 np-anotice：必须不带外部 Referer（否则 567 风控），无 Referer 时返回 ACAO:* */
       var list = [];
       try {
-        var j = await fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=10&page_index=1&ann_type=A&stock_list=' + encodeURIComponent(code6), 10000);
+        var j = await fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=10&page_index=1&ann_type=A&stock_list=' + encodeURIComponent(code6), 10000, NO_REF);
         if (j && j.data && j.data.list && j.data.list.length) {
           list = j.data.list.map(function (a) {
             return { title: a.title, date: (a.notice_date || '').slice(0, 10), type: (a.columns && a.columns[0] && a.columns[0].column_name) || '', code: a.art_code };
           });
         }
       } catch (e) { }
-      if (!list.length) {
-        try {
-          var kw = it && it.name ? it.name : code6;
-          var j2 = await fetchJSON('https://www.cninfo.com.cn/new/fulltextSearch/full?searchkey=' + encodeURIComponent(kw) + '&sdate=&edate=&isfulltext=false&sortName=pubdate&sortType=desc&pageNum=1&pageSize=10&column=szse&tabName=fulltext&plate=sz&stock=&category=', 10000);
-          if (j2 && j2.announcements && j2.announcements.length) {
-            list = j2.announcements.map(function (a) {
-              return { title: (a.announcementTitle || '').replace(/<[^>]+>/g, ''), date: new Date(a.announcementTime || 0).toISOString().slice(0, 10), type: '', code: a.adjunctUrl || '' };
-            });
-          }
-        } catch (e2) { }
-      }
       if (!list.length) {
         var kw2 = it && it.name ? it.name : code6;
         var cn = 'https://www.cninfo.com.cn/new/fulltextSearch?notautosubmit=&keyWord=' + encodeURIComponent(kw2);
@@ -2190,7 +2183,7 @@
       } catch (e) { }
       if (!items.length) {
         try {
-          var j2 = await fetchJSON('https://np-listapi.eastmoney.com/comm/web/getNewsByColumns?client=web&biz=web_news_col&column=350&order=1&needInteractData=0&page_index=1&page_size=30', 10000);
+          var j2 = await fetchJSON('https://np-listapi.eastmoney.com/comm/web/getNewsByColumns?client=web&biz=web_news_col&column=350&order=1&needInteractData=0&page_index=1&page_size=30&req_trace=1', 10000, NO_REF);
           items = ((j2 && j2.data && j2.data.list) || []).map(function (x) { return { t: x.title, ts: (x.showTime ? new Date(x.showTime).getTime() : Date.now()) } }).filter(function (x) { return x.t });
         } catch (e2) { }
       }
@@ -2216,18 +2209,18 @@
       var fund = null, val = null, anns = [], holder = null, insider = [];
       if (secu) {
         var rs = await Promise.allSettled([fetchFundamentals(secu), fetchValuation(secu), fetchAnnouncements(it.code.slice(2), it), fetchHolderNum(secu), fetchInsider(it.code.slice(2))]);
-        if (rs[0].status === 'fulfilled' && rs[0].value.length) fund = rs[0].value;
-        if (rs[1].status === 'fulfilled' && rs[1].value.length) val = rs[1].value[0];
-        if (rs[1].status === 'fulfilled') anns = rs[1].value;
-        if (rs[2].status === 'fulfilled') holder = rs[2].value;
-        if (rs[3].status === 'fulfilled') insider = rs[3].value;
+        if (rs[0].status === 'fulfilled' && rs[0].value && rs[0].value.length) fund = rs[0].value;
+        if (rs[1].status === 'fulfilled' && rs[1].value && rs[1].value.length) val = rs[1].value[0];
+        if (rs[2].status === 'fulfilled' && rs[2].value) anns = rs[2].value;
+        if (rs[3].status === 'fulfilled') holder = rs[3].value;
+        if (rs[4].status === 'fulfilled') insider = rs[4].value;
       }
       var news = [], macro = {};
       try { news = await fetchNewsCached() } catch (e) { }
       try { macro = await fetchMacroCached() } catch (e) { }
-      var val = { fund: fund, val: val, anns: anns, holder: holder, insider: insider, news: news, macro: macro, ts: Date.now() };
-      extraCache[key] = val;
-      return val;
+      var bundle = { fund: fund, val: val, anns: anns, holder: holder, insider: insider, news: news, macro: macro, ts: Date.now() };
+      extraCache[key] = bundle;
+      return bundle;
     }
     function sentiTag(t) {
       var pos = ['预增', '扭亏', '中标', '回购', '增持', '分红', '派息', '签订', '获批', '盈利', '增长', '激励'];
@@ -6038,7 +6031,7 @@
       { n: 'A股K线(腾讯ifzq)', f: function () { return fetchJSON('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600519,day,,,3,qfq', 8000).then(function (j) { if (!j || !j.data || !j.data.sh600519) throw new Error('响应异常'); return 'OK (' + j.data.sh600519.qfqday.length + '根)' }) } },
       { n: '天天基金(净值/盘中估值)', f: function () { return fetchJSON('https://fundmobapi.eastmoney.com/FundMNewApi/FundMNFInfo?pageIndex=1&pageSize=1&plat=Android&appType=ttjj&product=EFund&version=6.4.4&deviceid=Wap&mobileKey=Wap&Fcodes=161725', 8000).then(function (j) { if (!j || !j.Datas) throw new Error('响应异常'); return 'OK' }) } },
       { n: '东财数据中心(基本面/宏观/筹码)', f: function () { return fetchJSON('https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_ECONOMY_PMI&columns=ALL&pageSize=1&pageNumber=1', 8000).then(function (j) { if (!j || !j.success) throw new Error('响应异常'); return 'OK' }) } },
-      { n: '东财公告+巨潮(fetch)', f: function () { return fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=1&page_index=1&ann_type=A&stock_list=600519', 10000).catch(function () { return fetchJSON('https://www.cninfo.com.cn/new/fulltextSearch/full?searchkey=%E8%B4%B5%E5%B7%9E%E8%8C%85%E5%8F%B0&sdate=&edate=&isfulltext=false&sortName=pubdate&sortType=desc&pageNum=1&pageSize=1&column=szse&tabName=fulltext&plate=sz&stock=&category=', 10000) }).then(function (j) { if (!j) throw new Error('无响应'); var has = (j.data && j.data.list && j.data.list.length) || (j.announcements && j.announcements.length); if (!has) throw new Error('无数据'); return 'OK' }) } },
+      { n: '东财公告(免Referer)', f: function () { return fetchJSON('https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=1&page_index=1&ann_type=A&stock_list=600519', 10000, NO_REF).then(function (j) { if (!j || !j.data || !j.data.list || !j.data.list.length) throw new Error('无数据'); return 'OK' }) } },
       { n: '基金K线(天天基金)', f: function () { return loadScriptVars('https://fund.eastmoney.com/pingzhongdata/161725.js?v=1', null, 8000).then(function () { var arr = null; try { arr = window.Data_netWorthTrend } catch (e) { } try { delete window.Data_netWorthTrend } catch (e) { } if (!arr || !arr.length) throw new Error('响应异常'); return 'OK' }) } },
       { n: '币安行情线(币圈)', f: function () { return fetchJSON('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT', 8000).then(function (j) { if (!j || !j.lastPrice) throw new Error('响应异常'); return 'OK' }) } },
       { n: 'Gate备用线(币圈)', f: function () { return fetchJSON('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=BTC_USDT', 8000).then(function (j) { if (!j || !j[0]) throw new Error('响应异常'); return 'OK' }) } },
@@ -6820,35 +6813,44 @@
     async function reviewBackfill() {
       var arr = await snapAll();
       var today = ts2date(Date.now());
-      /* 允许回填今日快照（盘中价格持续更新）——之前 date < today 导致当日推演永远卡在 pending */
       /* 待回填：pending + 当日已回填但行情还在更新的 + 被旧版污染的基金 0% done 记录（自愈） */
       var pending = arr.filter(function (x) {
         return x.date <= today && (x.status === 'pending'
           || (x.date === today && x.actualPrice != null)
           || (x.type === 'fund' && x.status === 'done' && x.actualPct === 0 && x.date < today));
       });
-      var filled = 0, failed = 0, waiting = 0, failedNames = [];
-      /* Process all pending in parallel for speed */
-      var results = await Promise.allSettled(pending.map(function(s) {
-        return (async function() {
+      var failedNames = [];
+      await Promise.allSettled(pending.map(function (s) {
+        return (async function () {
           var wasPending = s.status === 'pending';
           try {
-            var actualPrice = null;
+            /* 老快照可能缺 type：按代码推断 */
+            if (!s.type) s.type = /^(sh|sz|bj)/i.test(s.code || '') ? 'stock' : (/^\d{6}$/.test(s.code || '') ? 'fund' : 'coin');
+            var actualPrice = null, wait = false;
             if (s.type === 'fund') {
-              var qf = await quoteFor({ type: 'fund', code: s.code });
-              if (qf && qf.price > 0) actualPrice = qf.price;
+              /* 场外基金净值 T-1：必须按快照日期取当日净值，不能用最新净值（否则假 0% / 累计涨跌） */
+              var series = await fundNavSeries(s.code);
+              var idxAt = -1;
+              for (var k = 0; k < series.length; k++) { if (series[k].d === s.date) { idxAt = k; break } }
+              if (idxAt >= 1) actualPrice = series[idxAt].y;
+              else {
+                var latestD = series.length ? series[series.length - 1].d : null;
+                if (!latestD || latestD <= s.date) wait = true; /* 当日净值未公布，当晚自动补 */
+              }
             } else {
+              /* 股票/币：历史日用当日收盘，当日用实时价 */
               if (s.date < today) {
                 try {
                   var kl = await klinesFor({ type: s.type, code: s.code }, 'day');
                   for (var bi = 0; bi < kl.length; bi++) { if (kl[bi].d === s.date) { if (kl[bi].c > 0) actualPrice = kl[bi].c; break } }
                 } catch (e) { }
               }
-              if (actualPrice == null) {
+              if (actualPrice == null && s.date === today) {
                 var q = await quoteFor({ type: s.type, code: s.code });
                 if (q && q.price > 0) actualPrice = q.price;
               }
             }
+            if (wait) { s._wait = true; return; }
             if (actualPrice != null && s.price > 0) {
               var base = s.prevClose || s.price;
               s.actualPrice = actualPrice;
@@ -6857,23 +6859,24 @@
               var zoneArr = s.dom === 'bull' ? s.bull : (s.dom === 'bear' ? s.bear : s.neutral);
               s.hitZone = zoneArr ? (actualPrice >= zoneArr[0] && actualPrice <= zoneArr[1]) : null;
               s.status = 'done';
+              /* 权重进化只在首次回填时计入，当日重算不重复加减 */
               if (wasPending && s.hitDir != null && s.locks) {
                 var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
                 if (on.length) { try { await bumpLockWeights(on, s.hitDir === true) } catch (_) { } }
               }
-            }
-          } catch (e) { console.warn('[reviewBackfill] error', s.type, s.code, e && e.message); }
+            } else { s._fail = true; }
+          } catch (e) { s._fail = true; console.warn('[reviewBackfill] error', s.type, s.code, e && e.message); }
         })();
       }));
-      var filled = 0, failed = 0, waiting = 0, failedNames = [];
-      results.forEach(function(r, i) {
-        var s = pending[i];
-        if (s.status === 'done') filled++;
-        else if (s.actualPrice != null) failed++;
-        else waiting++;
+      var filled = 0, failed = 0, waiting = 0;
+      pending.forEach(function (s) {
+        if (s.status === 'done' && s.actualPrice != null) filled++;
+        else if (s._wait) waiting++;
+        else { failed++; failedNames.push((s.name || s.code) + (s.type === 'fund' ? '(基金)' : '')) }
+        delete s._wait; delete s._fail;
       });
       await snapSaveAll(arr);
-      try { await reviewTBBackfill() } catch (e) {}
+      try { await reviewTBBackfill() } catch (e) { }
       return { filled: filled, failed: failed, total: pending.length, failedNames: failedNames, waiting: waiting };
     }
     function reviewStats(arr) {
