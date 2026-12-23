@@ -58,14 +58,20 @@
   #app { display:flex; min-height:100dvh }
 
   /* ---- Sidebar ---- */
-  #sidebar { width:232px; background:var(--sidebar-bg); border-right:1px solid var(--line); position:sticky; top:0; height:100dvh; overflow-y:auto; flex-shrink:0; display:flex; flex-direction:column; z-index:40 }
-  .sb-brand { padding:18px 16px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--line) }
+  #sidebar { width:232px; background:var(--sidebar-bg); border-right:1px solid var(--line); position:sticky; top:0; height:100dvh; overflow:hidden; flex-shrink:0; display:flex; flex-direction:column; z-index:40 }
+  /* 品牌与底部状态固定，中间菜单区独立滚动：菜单再长也不会被右侧内容挤掉/裁掉 */
+  #sidebar > .sb-brand, #sidebar > .sb-status, #sidebar > .sb-footer { flex:0 0 auto }
+  .sb-scroll { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding-bottom:4px }
+  .sb-scroll::-webkit-scrollbar { width:6px }
+  .sb-scroll::-webkit-scrollbar-thumb { background:var(--tx3); border-radius:3px }
+  .sb-scroll::-webkit-scrollbar-thumb:hover { background:var(--tx2) }
+  .sb-brand { padding:12px 16px 10px; display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--line) }
   .sb-brand-logo { width:32px; height:32px; background:linear-gradient(135deg, var(--ac), var(--ac-violet)); border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; color:#fff; font-weight:700; flex-shrink:0 }
   .sb-brand-name { font-weight:700; font-size:14px; letter-spacing:.3px }
   .sb-brand-sub { color:var(--tx2); font-size:11px; margin-top:2px }
-  .sb-section-title { color:var(--tx3); font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.12em; padding:16px 16px 6px }
-  .sb-nav { padding:2px 10px 12px; display:flex; flex-direction:column; gap:1px }
-  .sb-nav a { display:flex; align-items:center; gap:10px; padding:8px 10px; color:var(--tx2); border-radius:var(--radius-sm); font-size:13px; font-weight:500; cursor:pointer; user-select:none; transition:all .12s; text-decoration:none }
+  .sb-section-title { color:var(--tx3); font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.12em; padding:9px 16px 3px }
+  .sb-nav { padding:0 10px 8px; display:flex; flex-direction:column; gap:1px }
+  .sb-nav a { display:flex; align-items:center; gap:10px; padding:6px 10px; color:var(--tx2); border-radius:var(--radius-sm); font-size:12.5px; font-weight:500; cursor:pointer; user-select:none; transition:all .12s; text-decoration:none }
   .sb-nav a:hover { background:var(--card-hover); color:var(--tx) }
   .sb-nav a.active { background:var(--ac-soft); color:var(--ac) }
   .sb-nav a .sb-ico { width:20px; height:20px; display:inline-flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0 }
@@ -73,10 +79,10 @@
   .sb-nav a[data-tab="ai"], #page-ai, #metal-ai-btn, #d-recap { display:none !important }
   .sb-nav a .sb-tag { margin-left:auto; font-size:9px; padding:1px 6px; background:var(--bg-elev); border:1px solid var(--line); border-radius:4px; color:var(--tx2) }
   .sb-nav a.active .sb-tag { background:var(--ac); border-color:var(--ac); color:#fff }
-  .sb-status { padding:12px 16px; border-top:1px solid var(--line); margin-top:auto }
+  .sb-status { padding:10px 16px; border-top:1px solid var(--line); margin-top:auto }
   .sb-status-row { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--tx2); padding:6px 0 }
   .sb-status-dot { width:6px; height:6px; border-radius:50%; background:var(--dn); flex-shrink:0 }
-  .sb-footer { padding:12px 16px; border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; color:var(--tx2); font-size:11px }
+  .sb-footer { padding:10px 16px; border-top:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; color:var(--tx2); font-size:11px }
   .sb-footer-right { display:flex; gap:10px; align-items:center }
   .sb-footer-btn { background:transparent; border:none; color:var(--tx2); font-size:14px; cursor:pointer; padding:4px; border-radius:6px; transition:all .12s }
   .sb-footer-btn:hover { color:var(--tx); background:var(--card-hover) }
@@ -322,6 +328,12 @@
 
   /* === 复盘回测 · 推演明细 === */
   #rv-list { display:flex; flex-direction:column; gap:6px; margin-top:8px }
+  #rv-list.rv-hidden { display:none }
+  .rv-pager { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px; font-size:12px; color:var(--tx2) }
+  .rv-pager.rv-hidden { display:none }
+  .rv-pager .rv-pg-info { font-family:ui-monospace, monospace; color:var(--tx3) }
+  .rv-pager select { background:var(--bg-elev); border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:3px 6px; font-size:12px; font-family:inherit }
+  .rv-pager button[disabled] { opacity:.35; cursor:not-allowed }
   .rv-log { display:grid; grid-template-columns:1fr auto; align-items:center; gap:12px; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-md); transition:border-color .12s }
   .rv-log:hover { border-color:var(--line-strong) }
   .rv-log-pending { opacity:.72; border-style:dashed }
@@ -653,6 +665,7 @@
       <div class="sb-brand-sub">Market Radar · Quant</div>
     </div>
   </div>
+  <div class="sb-scroll">
   <div class="sb-section-title">市场看板</div>
   <div class="sb-nav" id="sb-nav-market">
     <a data-tab="watch"><span class="sb-ico">⭐</span>自选 <span class="sb-tag">HOME</span></a>
@@ -683,11 +696,12 @@
     <a data-tab="help"><span class="sb-ico">📖</span>使用说明</a>
     <a href="https://2486125878.gitee.io" target="_blank" rel="noopener"><span class="sb-ico">🌐</span>博客首页</a>
   </div>
+  </div>
   <div class="sb-status">
     <div class="sb-status-row"><span class="sb-status-dot"></span><span>数据源就绪 · 12/12 可用</span></div>
   </div>
   <div class="sb-footer">
-    <span>v4.9 · Quant Terminal</span>
+    <span>v5.3 · Quant Terminal</span>
     <div class="sb-footer-right">
       <button class="sb-footer-btn" id="sb-theme-btn" title="主题">🎨</button>
       <button class="sb-footer-btn" id="sb-cfg-btn" title="同步">☁️</button>
@@ -932,11 +946,15 @@
         <div id="rv-stats" data-inspector-id="html:1c397fa9:170"></div>
         <div id="rv-weights" data-inspector-id="html:1c397fa9:171"></div>
         <div class="fc-legend" style="margin-top:14px" data-inspector-id="html:1c397fa9:172"><span
-            data-inspector-id="html:1c397fa9:173">分标的表现</span></div>
+            data-inspector-id="html:1c397fa9:173">分标的表现</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center"><span
+              id="rv-by-count" style="font-size:11px;color:var(--tx3)"></span><button class="btn btn-sm" style="display:none"
+              id="rv-by-toggle">展开全部</button></span></div>
         <div id="rv-byitem" data-inspector-id="html:1c397fa9:174"></div>
         <div class="fc-legend" style="margin-top:14px" data-inspector-id="html:1c397fa9:175"><span
-            data-inspector-id="html:1c397fa9:176">推演明细（最近 50 条）</span><span id="rv-ts" style="margin-left:auto"
-            data-inspector-id="html:1c397fa9:177"></span></div>
+            data-inspector-id="html:1c397fa9:176">推演明细</span><span style="margin-left:auto;display:flex;gap:8px;align-items:center"><span
+              id="rv-ts" data-inspector-id="html:1c397fa9:177"></span><button class="btn btn-sm" style="display:none"
+              id="rv-toggle">收起</button></span></div>
+        <div id="rv-pager" class="rv-pager"></div>
         <div id="rv-list" data-inspector-id="html:1c397fa9:178"></div>
       </section>
 
@@ -2997,22 +3015,32 @@
       return d;
     }
 
-    /* ------- 5. Dexie v3 升级 + 顶底因子权重 ------- */
-    /* initRadarDB 在上面 ~L5914，这里 patch 加 v3 schema */
+    /* ------- 5. Dexie 版本声明 + 顶底因子权重 ------- */
+    /* 关键修复：Dexie 在 open() 之后禁止再 add version（会抛 Cannot add version when database is open）。
+       原先这里在 initRadarDB 已经 open 之后再 version(3)/version(4)，异常被 catch 吞掉 →
+       topBotSnap 表建不出来、predictSnapshot 的 [key+date] 复合索引也永远建不出来。
+       现在把所有版本声明统一放回 initRadarDB（open 之前一次性声明 v1~v4），这里只负责兜底重开。 */
+    function snapDedupeUpgrade(tx) {
+      return tx.table('predictSnapshot').toArray().then(function (rows) {
+        var best = {}, dups = [];
+        rows.forEach(function (r) {
+          var k = (r.key || '') + '|' + (r.date || '');
+          var cur = best[k];
+          if (!cur) { best[k] = r; return }
+          var win = (r.status === 'done' && cur.status !== 'done')
+            || (r.status === cur.status && (r.ts || 0) > (cur.ts || 0));
+          if (win) { dups.push(cur.id); best[k] = r } else dups.push(r.id);
+        });
+        return dups.length ? tx.table('predictSnapshot').bulkDelete(dups) : null;
+      });
+    }
     async function ensureTopBotSchema() {
       await dbGate();
       if (!radarDB) return;
       try {
-        radarDB.version(3).stores({
-          predictSnapshot: '++id,key,date,code',
-          boardRecap: '++id,date',
-          factorWeight: '++id,factorName',
-          recapLog: '++id,kind,date,code,target',
-          topBotSnap: '++id,schema,date',
-          topBotFactorWeight: '++id,factorName'
-        });
-        await radarDB.open();
-      } catch (e) {}
+        var names = (radarDB.tables || []).map(function (t) { return t.name });
+        if (names.indexOf('topBotSnap') < 0) { radarDB.close(); await radarDB.open() }
+      } catch (e) { }
     }
     // 启动时尝试升级一次
     ensureTopBotSchema();
@@ -6023,7 +6051,7 @@
     }
 
     /* ================= 网络自检 ================= */
-    var APP_VERSION = 'v5.2 (2026-12-23)';
+    var APP_VERSION = 'v5.3 (2026-12-23)';
     var diagResults = [];
     var diagSummary = '';
     var DIAGS = [
@@ -6617,7 +6645,7 @@
         var dm = log.getAttribute('data-dom');
         var arr2 = await snapAll();
         var before = arr2.length;
-        var filtered = arr2.filter(function (x) { return !((x.type || '') + '|' + x.code === ty + '|' + c && x.date === d && x.dom === dm) });
+        var filtered = arr2.filter(function (x) { return !(((x.type || '') + '|' + x.code === ty + '|' + c) && x.date === d) });
         if (filtered.length === before) return toast('未找到这条数据');
         await snapSaveAll(filtered);
         toast('🗑 已删除 1 条推演');
@@ -6707,6 +6735,23 @@
           radarDB = new Dexie('stockRadarDB');
           radarDB.version(1).stores({ predictSnapshot: '++id,key,date,code', boardRecap: '++id,date', factorWeight: '++id,factorName' });
           radarDB.version(2).stores({ predictSnapshot: '++id,key,date,code', boardRecap: '++id,date', factorWeight: '++id,factorName', recapLog: '++id,kind,date,code,target' });
+          radarDB.version(3).stores({
+            predictSnapshot: '++id,key,date,code',
+            boardRecap: '++id,date',
+            factorWeight: '++id,factorName',
+            recapLog: '++id,kind,date,code,target',
+            topBotSnap: '++id,schema,date',
+            topBotFactorWeight: '++id,factorName'
+          });
+          /* v4：给 predictSnapshot 加 [key+date] 复合索引 —— 同一标的同一天只保留一条快照，并在升级时收敛历史重复行 */
+          radarDB.version(4).stores({
+            predictSnapshot: '++id,[key+date],key,date,code',
+            boardRecap: '++id,date',
+            factorWeight: '++id,factorName',
+            recapLog: '++id,kind,date,code,target',
+            topBotSnap: '++id,schema,date',
+            topBotFactorWeight: '++id,factorName'
+          }).upgrade(snapDedupeUpgrade);
           radarDB.open().then(function () { return migrateLegacy() }).catch(function () { radarDB = null }).then(res);
         } catch (e) { radarDB = null; res() }
       });
@@ -6727,16 +6772,35 @@
       if (radarDB) { try { var a = await tx(radarDB.predictSnapshot.toArray()); return a.sort(function (x, y) { return (x.ts || 0) - (y.ts || 0) }) } catch (e) { } }
       return store.get('mr_fcSnap', []);
     }
-    async function snapUpsert(snap) {
+    /* 快照写入串行化：同一时刻只允许一个 upsert 执行，
+       配合 [key+date] 复合索引，保证「同一标的 + 同一日期」只有一条记录（推演多次刷新只覆盖不新增） */
+    var _snapWriteChain = Promise.resolve();
+    function snapUpsert(snap) {
+      _snapWriteChain = _snapWriteChain.then(function () { return snapUpsertOne(snap) }).catch(function () { });
+      return _snapWriteChain;
+    }
+    async function snapUpsertOne(snap) {
       await dbGate();
       if (radarDB) {
         try {
-          var exs = await tx(radarDB.predictSnapshot.where('key').equals(snap.key).toArray());
-          var ex = exs.filter(function (x) { return x.date === snap.date })[0];
+          /* 优先用复合索引精确定位；旧库未升级到 v4 时回退到 key 索引 */
+          var exs;
+          try { exs = await tx(radarDB.predictSnapshot.where('[key+date]').equals([snap.key, snap.date]).toArray()) }
+          catch (e2) {
+            var ks = await tx(radarDB.predictSnapshot.where('key').equals(snap.key).toArray());
+            exs = ks.filter(function (x) { return x.date === snap.date });
+          }
+          var ex = exs[0];
           if (ex) {
             /* 已回填的记录不被推演重算重置（保留 actualPct/hitDir/hitZone/status） */
-            if (ex.status === 'done' && snap.status === 'pending') return;
-            await tx(radarDB.predictSnapshot.update(ex.id, snap))
+            if (!(ex.status === 'done' && snap.status === 'pending')) {
+              await tx(radarDB.predictSnapshot.update(ex.id, snap));
+            }
+            /* 顺手清理历史遗留的同 key+date 重复行 */
+            if (exs.length > 1) {
+              var extra = exs.slice(1).map(function (x) { return x.id });
+              if (extra.length) await tx(radarDB.predictSnapshot.bulkDelete(extra));
+            }
           } else { await tx(radarDB.predictSnapshot.add(snap)) }
           var all = await tx(radarDB.predictSnapshot.orderBy('id').toArray());
           if (all.length > 200) { var del = all.slice(0, all.length - 200); await tx(radarDB.predictSnapshot.bulkDelete(del.map(function (x) { return x.id }))) }
@@ -6896,7 +6960,10 @@
         dirRate: done.length ? dirHit / done.length * 100 : null, zoneRate: done.length ? zoneHit / done.length * 100 : null
       };
     }
+    var rvState = { page: 0, size: 10, collapsed: false, byAll: false };
+    var rvCache = [];
     function paintReview(arr) {
+      rvCache = arr;
       var st = reviewStats(arr);
       $('rv-stats').innerHTML = '<div class="d-grid">'
         + cellHtml('留存快照', st.total + ' 条')
@@ -6907,7 +6974,13 @@
       var by = {};
       arr.forEach(function (x) { var k = (x.type || '') + '|' + x.code; var b = by[k] = by[k] || { key: k, code: x.code, name: x.name, n: 0, done: 0, dir: 0, zone: 0 }; b.name = x.name; b.n++; if (x.status === 'done') { b.done++; if (x.hitDir === true) b.dir++; if (x.hitZone === true) b.zone++ } });
       var items = Object.keys(by).map(function (c) { return by[c] }).sort(function (a, b) { return b.done - a.done });
-      $('rv-byitem').innerHTML = items.length ? items.map(function (b) {
+      /* 分标的表现：标的很多时默认只画前 8 张，其余点「展开全部」，避免一次性渲染几十张卡片 */
+      var BY_LIMIT = 8;
+      var shownBy = rvState.byAll ? items : items.slice(0, BY_LIMIT);
+      var byCount = $('rv-by-count'), byBtn = $('rv-by-toggle');
+      if (byCount) byCount.textContent = items.length ? items.length + ' 个标的' : '';
+      if (byBtn) { byBtn.style.display = items.length > BY_LIMIT ? '' : 'none'; byBtn.textContent = rvState.byAll ? '收起' : '展开全部' }
+      $('rv-byitem').innerHTML = items.length ? shownBy.map(function (b) {
         var dr = b.done ? b.dir / b.done * 100 : null;
         var zr = b.done ? b.zone / b.done * 100 : null;
         var fill = b.n ? b.done / b.n * 100 : 0;
@@ -6927,7 +7000,15 @@
           + '<span class="' + (b.done ? (zr >= 50 ? 'up' : 'dn') : 'flat') + '">区间 <b>' + (zr == null ? '--' : zr.toFixed(0) + '%') + '</b></span>'
           + '</div></div>';
       }).join('') : '<div class="empty">暂无记录，推演后自动留存</div>';
-      var recent = arr.slice(-50).reverse();
+      /* 推演明细：全量分页渲染（默认每页 10 条），只渲染当前页，避免长列表拖慢页面 */
+      var all = arr.slice().reverse();
+      var totalN = all.length;
+      var size = rvState.size || 10;
+      var pages = Math.max(1, Math.ceil(totalN / size));
+      if (rvState.page > pages - 1) rvState.page = pages - 1;
+      if (rvState.page < 0) rvState.page = 0;
+      var start = rvState.page * size;
+      var recent = all.slice(start, start + size);
       $('rv-list').innerHTML = recent.length ? recent.map(function (s) {
         var domTxt = { bull: '🔴 乐观', bear: '🟢 悲观', neutral: '⚪ 中性' }[s.dom] || '--';
         var domCol = { bull: 'up', bear: 'dn', neutral: 'flat' }[s.dom] || 'flat';
@@ -6953,8 +7034,44 @@
           + '<button class="rv-del-btn" title="删除这条推演" style="background:none;border:none;color:#64748b;font-size:11px;cursor:pointer;padding:2px 6px;border-radius:4px;margin-top:2px;transition:all .1s" onmouseover="this.style.color=\'#ff5b5b\';this.style.background=\'rgba(255,91,91,.1)\'" onmouseout="this.style.color=\'#64748b\';this.style.background=\'none\'">🗑 删除</button>'
           + '</div></div>';
       }).join('') : '<div class="empty">暂无推演明细</div>';
+      paintRvPager(totalN, pages);
       var d = new Date(); $('rv-ts').textContent = '更新 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     }
+    /* 分页条 + 折叠：只重绘本地缓存，不回库读，翻页不会触发网络/回填 */
+    function paintRvPager(total, pages) {
+      var el = $('rv-pager'), list = $('rv-list'), btn = $('rv-toggle');
+      if (!el) return;
+      if (btn) { btn.textContent = rvState.collapsed ? '展开' : '收起'; btn.style.display = total ? '' : 'none' }
+      if (list) list.classList.toggle('rv-hidden', !!rvState.collapsed);
+      if (!total) { el.innerHTML = ''; el.classList.add('rv-hidden'); return }
+      el.classList.remove('rv-hidden');
+      if (rvState.collapsed) { el.innerHTML = '<span class="rv-pg-info">已收起 ' + total + ' 条推演明细</span>'; return }
+      var atFirst = rvState.page <= 0, atLast = rvState.page >= pages - 1;
+      el.innerHTML = '<button class="btn btn-sm" data-rv="first"' + (atFirst ? ' disabled' : '') + '>« 首页</button>'
+        + '<button class="btn btn-sm" data-rv="prev"' + (atFirst ? ' disabled' : '') + '>‹ 上一页</button>'
+        + '<span class="rv-pg-info">第 ' + (rvState.page + 1) + ' / ' + pages + ' 页 · 共 ' + total + ' 条</span>'
+        + '<button class="btn btn-sm" data-rv="next"' + (atLast ? ' disabled' : '') + '>下一页 ›</button>'
+        + '<button class="btn btn-sm" data-rv="last"' + (atLast ? ' disabled' : '') + '>末页 »</button>'
+        + '<select id="rv-pgsize">' + [10, 20, 50].map(function (n) { return '<option value="' + n + '"' + (n === rvState.size ? ' selected' : '') + '>每页 ' + n + ' 条</option>' }).join('') + '</select>';
+    }
+    /* 分页 / 折叠 / 展开全部 */
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.id === 'rv-toggle') { rvState.collapsed = !rvState.collapsed; paintReview(rvCache); return }
+      if (t.id === 'rv-by-toggle') { rvState.byAll = !rvState.byAll; paintReview(rvCache); return }
+      var pg = t.closest('[data-rv]');
+      if (!pg) return;
+      var act = pg.getAttribute('data-rv');
+      if (act === 'prev') rvState.page--;
+      else if (act === 'next') rvState.page++;
+      else if (act === 'first') rvState.page = 0;
+      else if (act === 'last') rvState.page = 1e9;
+      paintReview(rvCache);
+    });
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'rv-pgsize') { rvState.size = parseInt(e.target.value, 10) || 10; rvState.page = 0; paintReview(rvCache) }
+    });
     async function renderReview() {
       var arr = await snapAll();
       paintReview(arr);
