@@ -240,6 +240,17 @@
   .tb-section-title::before { content:''; width:3px; height:14px; background:var(--ac); border-radius:2px }
   .tb-empty { text-align:center; padding:20px; color:var(--tx2); font-size:12px }
   .fc-tag { font-size:11px; padding:3px 8px; background:var(--bg-elev); border:1px solid var(--line); border-radius:4px; color:var(--tx2) }
+  .fc-adv { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 2px 2px }
+  .fc-adv .adv-tag { font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:5px; border:1px solid transparent; white-space:nowrap }
+  .fc-adv .adv-buy { color:#f43f5e; background:rgba(244,63,94,.12); border-color:rgba(244,63,94,.35) }
+  .fc-adv .adv-sell { color:#22c55e; background:rgba(34,197,94,.12); border-color:rgba(34,197,94,.35) }
+  .fc-adv .adv-hold { color:#3b82f6; background:rgba(59,130,246,.14); border-color:rgba(59,130,246,.38) }
+  .fc-adv .adv-cut { color:#f59e0b; background:rgba(245,158,11,.12); border-color:rgba(245,158,11,.35) }
+  .fc-adv .adv-wait { color:var(--tx3); background:var(--bg-elev); border-color:var(--line) }
+  .fc-adv .adv-why { font-size:11px; color:var(--tx3); line-height:1.5 }
+  .fc-model { margin:2px 0 0 }
+  .fc-news { margin:2px 0 0 }
+  .fc-news .fc-tag { font-size:10.5px }
 
   .map-cell { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:11px; font-weight:600; cursor:pointer; border:1px solid rgba(0,0,0,.25); transition:filter .12s; overflow:hidden }
   .map-cell:hover { filter:brightness(1.2) }
@@ -701,7 +712,7 @@
     <div class="sb-status-row"><span class="sb-status-dot"></span><span>数据源就绪 · 12/12 可用</span></div>
   </div>
   <div class="sb-footer">
-    <span>v5.3 · Quant Terminal</span>
+    <span>v5.5 · Quant Terminal</span>
     <div class="sb-footer-right">
       <button class="sb-footer-btn" id="sb-theme-btn" title="主题">🎨</button>
       <button class="sb-footer-btn" id="sb-cfg-btn" title="同步">☁️</button>
@@ -884,7 +895,7 @@
 
       <section class="page" id="page-forecast" data-inspector-id="html:1c397fa9:125">
         <div class="note" data-inspector-id="html:1c397fa9:126"><b data-inspector-id="html:1c397fa9:127">未来 5
-            日情景推演：</b>用可解释规则模型（均线排列 + MACD 多空 + RSI 区间 + 布林位置）逐项打分，估算 <b data-inspector-id="html:1c397fa9:128">偏多 / 中性 /
+            日情景推演：</b>用可解释多因子模型（均线排列 + MACD + RSI + 布林 + KDJ/DMI/ATR/动量/量能 + 真实资金流 + 新闻情绪）逐项打分，估算 <b data-inspector-id="html:1c397fa9:128">偏多 / 中性 /
             偏空</b> 三种情景概率与价格区间，并列出当前触发的规则信号；行情与概率每 30 秒自动刷新。<b
             data-inspector-id="html:1c397fa9:129">概率是规则加权推演、不是涨跌保证，所有区间不构成投资建议。</b></div>
         <div class="fc-legend" style="align-items:center;gap:6px" data-inspector-id="html:1c397fa9:130">
@@ -945,6 +956,7 @@
         </div>
         <div id="rv-stats" data-inspector-id="html:1c397fa9:170"></div>
         <div id="rv-weights" data-inspector-id="html:1c397fa9:171"></div>
+        <div id="rv-fcw" style="margin-top:10px"></div>
         <div class="fc-legend" style="margin-top:14px" data-inspector-id="html:1c397fa9:172"><span
             data-inspector-id="html:1c397fa9:173">分标的表现</span><span style="margin-left:auto;display:flex;gap:6px;align-items:center"><span
               id="rv-by-count" style="font-size:11px;color:var(--tx3)"></span><button class="btn btn-sm" style="display:none"
@@ -987,7 +999,7 @@
             <tr><td>💸</td><td>游资雷达</td><td>涨停池按主力资金聚合 Top15 + 行业热力图</td><td>30秒</td><td>主力净流入=大资金主动买入净额；Top15 是当日最受游资追捧的方向；红色柱=净流入，绿=流出</td></tr>
             <tr><td>🎭</td><td>热门概念</td><td>涨停池按行业板块 hybk 聚合 → 找当日主线</td><td>30秒</td><td>涨停家数最多的板块=市场主线；配合涨停梯队的连板龙头看强度</td></tr>
             <tr><td>🤖</td><td>AI分析</td><td>DeepSeek 生成买卖参考/情景推演/复盘建议</td><td>按需</td><td>内置密钥不额外付费；支持自选批量；点按钮前确保已在自选列表有标的</td></tr>
-            <tr><td>🔮</td><td>情景推演</td><td>规则模型算三情景概率 + 价格区间 + 三把锁打分</td><td>30秒</td><td>日/周/月/年周期切换；乐观/中性/悲观区间是模型估算，不是保证；"三把锁"全亮=买入共振</td></tr>
+            <tr><td>🔮</td><td>情景推演</td><td>四因子模型（技术+扩展指标+资金+新闻情绪）算三情景概率 + ATR价格区间 + 建议标签</td><td>30秒</td><td>日/周/月/年周期切换；乐观/中性/悲观区间是模型估算，不是保证；"三把锁"全亮=买入共振</td></tr>
             <tr><td>📊</td><td>复盘回测</td><td>自动回填推演快照 → 算命中率 → 三把锁权重进化</td><td>手动🔄</td><td>点🔄回填统计 → 自动拉实时价算方向/区间命中；CSV导出可离线分析；权重随命中/未命中自进化</td></tr>
             <tr><td>📰</td><td>国际快讯</td><td>华尔街见闻 全球频道（美联储/美元/黄金/加密）</td><td>60秒</td><td>"重要"标签=平台标注 score≥2；按频道筛选只看美联储/加密等单一主题</td></tr>
             <tr><td>🗺️</td><td>大盘云图</td><td>东财板块行情，面积≈成交额，颜色=涨跌幅</td><td>15秒</td><td>点板块 → 看成分股龙头；红=涨绿=跌；支持行业/概念板块切换</td></tr>
@@ -1974,6 +1986,67 @@
       var b = await fetchJSON('https://api.bybit.com/v5/market/kline?category=spot&symbol=' + encodeURIComponent(sym + 'USDT') + '&interval=' + iv + '&limit=' + n, 12000);
       if (!b || !b.result || !b.result.list || !b.result.list.length) throw new Error('币圈K线三源全挂');
       return b.result.list.reverse().map(function (r) { var d = new Date(+r[0]); return { d: period === 'day' || period === 'week' || period === 'month' ? d.toISOString().slice(0, 10) : d.toISOString().slice(0, 16).replace('T', ' '), o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] } });
+    }
+
+    /* 东财国际期货K线（COMEX 金/银）：币圈没有 XAG/PAG 交易对，
+       白银必须走东财，否则 coinKlines('PAG') 三源全挂 → 金银展望整块直接空掉 */
+    async function emKlines(secid, n, period) {
+      var kltMap = { '5m': 5, '15m': 15, '30m': 30, '60m': 60, day: 101, week: 102, month: 103, year: 103 };
+      var klt = kltMap[period] || 101;
+      var url = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=' + secid
+        + '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58'
+        + '&klt=' + klt + '&fqt=1&lmt=' + n + '&end=20500101';
+      var j = await fetchJSON(url, 12000);
+      var kl = (j && j.data && j.data.klines) || [];
+      if (!kl.length) throw new Error('东财K线无数据(' + secid + ')');
+      return kl.map(function (row) {
+        var p = String(row).split(',');
+        return { d: p[0], o: +p[1], c: +p[2], h: +p[3], l: +p[4], v: +p[5] };
+      });
+    }
+    /* 新浪外盘期货日K（JSONP 绕 CORS）：SI=COMEX白银、GC=COMEX黄金 —— 浏览器可直连，东财 push2his 会被 CORS 拦 */
+    async function sinaFutDaily(symbol) {
+      var name = '__mrfut' + symbol;
+      var url = 'https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20' + name
+        + '=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=' + symbol;
+      await loadScriptVars(url, null, 12000);
+      var arr = window[name];
+      try { delete window[name] } catch (e) { window[name] = undefined }
+      if (!Array.isArray(arr) || !arr.length) throw new Error('新浪期货K线无数据(' + symbol + ')');
+      return arr.map(function (x) { return { d: x.date, o: +x.open, c: +x.close, h: +x.high, l: +x.low, v: +x.volume || 0 } })
+        .filter(function (k) { return k.c > 0 });
+    }
+    /* 日K聚合为周/月/年 */
+    function aggK(kl, period) {
+      if (!period || period === 'day') return kl;
+      var keyFn;
+      if (period === 'week') keyFn = function (d) { var t = new Date(d + 'T00:00:00Z'); var wd = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - wd); return t.toISOString().slice(0, 10) };
+      else if (period === 'month') keyFn = function (d) { return String(d).slice(0, 7) };
+      else keyFn = function (d) { return String(d).slice(0, 4) };
+      var out = [], cur = null, curKey = null;
+      kl.forEach(function (k) {
+        var kk = keyFn(k.d);
+        if (!cur || kk !== curKey) {
+          if (cur) out.push(cur);
+          cur = { d: k.d, o: k.o, c: k.c, h: k.h, l: k.l, v: k.v || 0 }; curKey = kk;
+        } else {
+          cur.c = k.c; if (k.h > cur.h) cur.h = k.h; if (k.l < cur.l) cur.l = k.l; cur.v += (k.v || 0);
+        }
+      });
+      if (cur) out.push(cur);
+      return out;
+    }
+    /* 金银统一取K线入口：XAU → PAXG(币圈) 优先 → 新浪 GC → 东财；XAG → 新浪 SI/XAG → 东财 */
+    async function metalKlines(which, n, period) {
+      n = n || 120; period = period || 'day';
+      if (which === 'XAU') {
+        try { var k = await coinKlines('PAXG', n, period); if (k && k.length) return k } catch (e) { }
+        try { var g = await sinaFutDaily('GC'); if (g.length) return aggK(g, period).slice(-n) } catch (e2) { }
+        return emKlines('101.GC00Y', n, period);
+      }
+      try { var a = await sinaFutDaily('SI'); if (a.length) return aggK(a, period).slice(-n) } catch (e) { }
+      try { var b = await sinaFutDaily('XAG'); if (b.length) return aggK(b, period).slice(-n) } catch (e2) { }
+      return emKlines('101.SI00Y', n, period);
     }
 
     /* ================ Crypto Fear & Greed 情绪指数 ================
@@ -4265,47 +4338,54 @@
     }
 
     /* 金银展望：规则打分自动算，AI 手动按钮触发（省 DeepSeek 额度） */
-    var metalAiState = { gSig: null, sSig: null, gPrice: 0, sPrice: 0, gPct: '', sPct: '' };
+    var metalAiState = { gSig: null, sSig: null, gPrice: 0, sPrice: 0, gPct: '', sPct: '', gSrc: '', sSrc: '', gErr: '', sErr: '' };
+    async function metalSigOf(which) {
+      var k = await metalKlines(which, 120, 'day');
+      var sig = analyze(k, null, null);
+      var pct = sig.why.filter(function (w) { return w.indexOf('均线') >= 0 || w.indexOf('MACD') >= 0 || w.indexOf('RSI') >= 0 || w.indexOf('布林') >= 0 }).slice(0, 4).join('；');
+      return { sig: sig, price: k[k.length - 1].c, pct: pct, src: which === 'XAU' ? 'PAXG/COMEX金' : 'COMEX银' };
+    }
     async function refreshMetalAI() {
       var box = $('metal-ai'); if (!box) return;
       box.className = 'loading'; box.innerHTML = '计算规则打分中…<br><span class="row-sub">💡 点右上角 AI 按钮才会调用 DeepSeek 付费</span>';
-      try {
-        var k = await coinKlines('PAXG', 120, 'day');
-        var agK = await coinKlines('PAG', 120, 'day');
-        var gSig = analyze(k, null, null);
-        var sSig = analyze(agK, null, null);
-        var gPct = gSig.why.filter(function (w) { return w.indexOf('均线') >= 0 || w.indexOf('MACD') >= 0 || w.indexOf('RSI') >= 0 || w.indexOf('布林') >= 0 }).slice(0, 4).join('；');
-        var sPct = sSig.why.filter(function (w) { return w.indexOf('均线') >= 0 || w.indexOf('MACD') >= 0 || w.indexOf('RSI') >= 0 || w.indexOf('布林') >= 0 }).slice(0, 4).join('；');
-        metalAiState = { gSig: gSig, sSig: sSig, gPrice: k[k.length - 1].c, sPrice: agK[agK.length - 1].c, gPct: gPct, sPct: sPct };
-        box.className = '';
-        box.innerHTML = renderMetalAIBase() + '<div class="row-sub" style="margin-top:8px;color:var(--tx3)">👉 规则打分已就绪，需要 AI 展望请点右上角按钮</div>';
-      } catch (e) { throttleErr($('metal-ai'), '金银展望加载失败：' + (e.message || e), 'metal-ai'); }
+      var g = null, s = null;
+      /* 金银各自独立取数：一边挂了另一边照样显示，不再整块空白 */
+      try { g = await metalSigOf('XAU') } catch (e) { }
+      try { s = await metalSigOf('XAG') } catch (e) { }
+      metalAiState = { gSig: null, sSig: null, gPrice: 0, sPrice: 0, gPct: '', sPct: '', gSrc: '', sSrc: '', gErr: '', sErr: '' };
+      if (g) { metalAiState.gSig = g.sig; metalAiState.gPrice = g.price; metalAiState.gPct = g.pct; metalAiState.gSrc = g.src } else { metalAiState.gErr = '黄金K线取数失败' }
+      if (s) { metalAiState.sSig = s.sig; metalAiState.sPrice = s.price; metalAiState.sPct = s.pct; metalAiState.sSrc = s.src } else { metalAiState.sErr = '白银K线取数失败' }
+      if (!g && !s) { throttleErr(box, '金银展望加载失败：' + (metalAiState.gErr + '、' + metalAiState.sErr), 'metal-ai'); return }
+      box.className = '';
+      box.innerHTML = renderMetalAIBase() + '<div class="row-sub" style="margin-top:8px;color:var(--tx3)">👉 规则打分已就绪，需要 AI 展望请点右上角按钮</div>';
+    }
+    function metalCell(sig, price, pct, label, src, digits, err) {
+      if (!sig) return '<div class="d-cell"><div class="lbl">' + label + '</div><div class="val">--</div>'
+        + '<div class="badge b-flat">数据未取到</div>'
+        + '<div class="row-sub" style="margin-top:4px">' + esc(err || '稍后自动重试') + '</div></div>';
+      var badge = sig.score >= 30 ? 'b-bull' : sig.score <= -30 ? 'b-bear' : 'b-flat';
+      return '<div class="d-cell"><div class="lbl">' + label + '</div><div class="val">' + fmtN(price, digits) + '</div>'
+        + '<div class="badge ' + badge + '">SSR ' + sig.score + ' ' + esc(sig.verdict) + '</div>'
+        + '<div class="row-sub" style="margin-top:4px;line-height:1.6">' + esc(pct || '规则信号不足，观察为主') + '</div>'
+        + '<div class="row-sub" style="margin-top:4px">支撑 ' + fmtN(sig.buyLow, digits) + ' · 压力 ' + fmtN(sig.sellLow, digits) + ' · 止损 ' + fmtN(sig.stop, digits) + '</div>'
+        + '<div class="row-sub" style="margin-top:2px;color:var(--tx3)">数据源：' + esc(src || '--') + '</div></div>';
     }
     function renderMetalAIBase() {
       var s = metalAiState;
-      if (!s.gSig) return '<div class="row-sub">数据未就绪</div>';
-      var gBadge = s.gSig.score >= 30 ? 'b-bull' : s.gSig.score <= -30 ? 'b-bear' : 'b-flat';
-      var sBadge = s.sSig.score >= 30 ? 'b-bull' : s.sSig.score <= -30 ? 'b-bear' : 'b-flat';
       return '<div class="d-grid" style="grid-template-columns:1fr 1fr;gap:12px">'
-        + '<div class="d-cell"><div class="lbl">伦敦金现 XAU / PAXG</div><div class="val">' + fmtN(s.gPrice, 2) + '</div>'
-        + '<div class="badge ' + gBadge + '">SSR ' + s.gSig.score + ' ' + esc(s.gSig.verdict) + '</div>'
-        + '<div class="row-sub" style="margin-top:4px;line-height:1.6">' + esc(s.gPct || '规则信号不足，观察为主') + '</div>'
-        + '<div class="row-sub" style="margin-top:4px">支撑 ' + fmtN(s.gSig.buyLow, 2) + ' · 压力 ' + fmtN(s.gSig.sellLow, 2) + ' · 止损 ' + fmtN(s.gSig.stop, 2) + '</div></div>'
-        + '<div class="d-cell"><div class="lbl">国际现货银 XAG / PAG</div><div class="val">' + fmtN(s.sPrice, 3) + '</div>'
-        + '<div class="badge ' + sBadge + '">SSR ' + s.sSig.score + ' ' + esc(s.sSig.verdict) + '</div>'
-        + '<div class="row-sub" style="margin-top:4px;line-height:1.6">' + esc(s.sPct || '规则信号不足，观察为主') + '</div>'
-        + '<div class="row-sub" style="margin-top:4px">支撑 ' + fmtN(s.sSig.buyLow, 3) + ' · 压力 ' + fmtN(s.sSig.sellLow, 3) + ' · 止损 ' + fmtN(s.sSig.stop, 3) + '</div></div>'
+        + metalCell(s.gSig, s.gPrice, s.gPct, '伦敦金现 XAU / PAXG', s.gSrc, 2, s.gErr)
+        + metalCell(s.sSig, s.sPrice, s.sPct, '国际白银 XAG（COMEX 代理）', s.sSrc, 3, s.sErr)
         + '</div>';
     }
     var metalAiBtnBusy = false;
     async function runMetalAI() {
       if (metalAiBtnBusy) return;
-      if (!metalAiState.gSig) { await refreshMetalAI(); if (!metalAiState.gSig) return }
+      if (!metalAiState.gSig && !metalAiState.sSig) { await refreshMetalAI(); if (!metalAiState.gSig && !metalAiState.sSig) return }
       metalAiBtnBusy = true;
       var btn = $('metal-ai-btn'); if (btn) { btn.textContent = '⏳ AI 思考中…'; btn.disabled = true }
       var box = $('metal-ai'); try {
         var s = metalAiState;
-        var prompt = '当前伦敦金现（PAXG ≈ XAUUSD）' + s.gPrice.toFixed(2) + ' USD，日线 SSR=' + s.gSig.score + '（' + s.gSig.verdict + '）；白银（PAG ≈ XAGUSD）' + s.sPrice.toFixed(3) + ' USD，SSR=' + s.sSig.score + '（' + s.sSig.verdict + '）。金价规则信号：' + (s.gPct || '无') + '；银价规则信号：' + (s.sPct || '无') + '。请用 2~3 句话给出未来 1~4 周金银走势展望、关键观察指标（Fed 利率决议、美元指数、实际利率、地缘风险、ETF 资金流）和关键价位。';
+        var prompt = '当前' + (s.gSig ? '伦敦金现（PAXG ≈ XAUUSD）' + s.gPrice.toFixed(2) + ' USD，日线 SSR=' + s.gSig.score + '（' + s.gSig.verdict + '）' : '伦敦金现数据暂缺') + '；' + (s.sSig ? '白银（COMEX 代理 XAG）' + s.sPrice.toFixed(3) + ' USD，SSR=' + s.sSig.score + '（' + s.sSig.verdict + '）' : '白银数据暂缺') + '。金价规则信号：' + (s.gPct || '无') + '；银价规则信号：' + (s.sPct || '无') + '。请用 2~3 句话给出未来 1~4 周金银走势展望、关键观察指标（Fed 利率决议、美元指数、实际利率、地缘风险、ETF 资金流）和关键价位。';
         var aiTxt = await callDeepSeek(prompt);
         var aiBlock = '<div class="row-sub" style="margin-top:10px;padding:12px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2);border-radius:8px;line-height:1.7;color:var(--tx)">🤖 AI 展望：' + esc(aiTxt.trim()) + '</div>';
         box.innerHTML = renderMetalAIBase() + aiBlock;
@@ -5782,53 +5862,287 @@
       var tot = po + pn + pd;
       return { po: Math.round(po / tot * 100), pn: Math.round(pn / tot * 100), pd: Math.round(pd / tot * 100) };
     }
-    function fcZones(base, sig, anchor) {
+    function fcZones(base, sig, anchor, atrVol) {
       /* base = 区间基准价（用昨收 prevClose，确保 bull/bear/neutral 区间与 actualPct 分母对齐） */
       base = base > 0 ? base : 1;
       var vol = 0.02;
       if (sig && sig.hi20 && sig.lo20 && sig.lo20 > 0) vol = Math.min(0.06, Math.max(0.01, (sig.hi20 / sig.lo20 - 1) / 2));
+      /* 有 ATR 时以真实波幅定区间宽度（更贴合该标的自身波动） */
+      if (atrVol != null && isFinite(atrVol) && atrVol > 0) vol = Math.min(0.06, Math.max(0.008, atrVol));
       var neutral = [base * (1 - vol), base * (1 + vol)];
       var bull = [base, Math.max(anchor ? anchor.bull : 0, base * (1 + 2 * vol))];
       var bear = [Math.min(anchor ? anchor.bear : 1e18, base * (1 - 2 * vol)), base];
       return { bear: bear, neutral: neutral, bull: bull, vol: vol };
     }
     var fcPeriod = 'day';
-    async function ensureFcSig(it, q) {
+    /* ===== 推演模型：技术面 + 扩展指标 + 资金面 + 新闻情绪，权重随复盘命中自进化 ===== */
+    var FC_FACTORS = ['fcTech', 'fcExtra', 'fcFlow', 'fcNews'];
+    var FC_FACTOR_LABEL = { fcTech: '技术面', fcExtra: '扩展指标', fcFlow: '资金面', fcNews: '新闻情绪' };
+    var fcW = { fcTech: 0.40, fcExtra: 0.25, fcFlow: 0.10, fcNews: 0.25 };
+    async function getFcWeights() {
+      await dbGate();
+      var st = { fcTech: 0.40, fcExtra: 0.25, fcFlow: 0.10, fcNews: 0.25, hit: {}, miss: {} };
+      if (radarDB) {
+        try {
+          var rows = await tx(radarDB.factorWeight.where('factorName').anyOf(FC_FACTORS).toArray());
+          rows.forEach(function (r) { if (st[r.factorName] != null && r.weight) st[r.factorName] = r.weight; st.hit[r.factorName] = r.hit || 0; st.miss[r.factorName] = r.miss || 0 });
+        } catch (e) { }
+      }
+      var local = store.get('mr_fcW', {});
+      FC_FACTORS.forEach(function (f) {
+        if (local[f] != null) st[f] = local[f];
+        if (local.hit && local.hit[f] != null) st.hit[f] = local.hit[f];
+        if (local.miss && local.miss[f] != null) st.miss[f] = local.miss[f];
+      });
+      return st;
+    }
+    async function loadFcWeights() { try { var st = await getFcWeights(); FC_FACTORS.forEach(function (f) { if (st[f] != null) fcW[f] = st[f] }) } catch (e) { } }
+    /* 复盘命中 → 调权重：与预测同向且命中的因子加码，反向/打脸的减码，再归一化到 1 */
+    async function bumpFcWeights(parts, comp, hit) {
+      if (!parts || comp == null) return;
+      await dbGate();
+      var st = await getFcWeights();
+      var tot = 0;
+      FC_FACTORS.forEach(function (f) {
+        var pv = parts[f];
+        if (pv == null || isNaN(pv)) { tot += st[f]; return }
+        var agree = (comp >= 0 && pv >= 0) || (comp < 0 && pv < 0);
+        var mag = Math.min(1, Math.abs(pv) / 40);
+        var delta = (hit ? 1 : -1) * (agree ? 1 : 0.5) * 0.03 * (0.4 + mag);
+        st[f] = Math.max(0.05, Math.min(0.6, +(st[f] + delta).toFixed(4)));
+        if (agree && hit) st.hit[f] = (st.hit[f] || 0) + 1;
+        else if (agree && !hit) st.miss[f] = (st.miss[f] || 0) + 1;
+        tot += st[f];
+      });
+      if (tot > 0) FC_FACTORS.forEach(function (f) { st[f] = +(st[f] / tot).toFixed(4) });
+      FC_FACTORS.forEach(function (f) { fcW[f] = st[f] });
+      store.set('mr_fcW', { fcTech: st.fcTech, fcExtra: st.fcExtra, fcFlow: st.fcFlow, fcNews: st.fcNews, hit: st.hit, miss: st.miss });
+      if (radarDB) FC_FACTORS.forEach(function (f) { try { tx(radarDB.factorWeight.put({ factorName: f, weight: st[f], hit: st.hit[f] || 0, miss: st.miss[f] || 0, updatedAt: Date.now() })) } catch (e) { } });
+    }
+    /* 扩展技术因子：KDJ / DMI趋势强度 / ATR波动 / BIAS乖离 / 20-60日动量 / 量能 / 布林带宽 */
+    function fcExtra(k) {
+      var out = { score: 0, items: [], atrPct: null, bw: null };
+      var n = k && k.length ? k.length : 0;
+      if (n < 30) return out;
+      var c = k.map(function (x) { return x.c }), h = k.map(function (x) { return x.h }), l = k.map(function (x) { return x.l }), v = k.map(function (x) { return x.v || 0 });
+      var i = n - 1, sum = 0;
+      function add(label, val, pt) { sum += pt; out.items.push({ k: label, v: val, s: pt }) }
+      /* ATR14（真实波幅） */
+      var trSum = 0;
+      for (var t = n - 14; t < n; t++) { var pc = c[t - 1]; trSum += Math.max(h[t] - l[t], Math.abs(h[t] - pc), Math.abs(l[t] - pc)) }
+      var atr = trSum / 14;
+      out.atrPct = c[i] > 0 ? atr / c[i] * 100 : null;
+      /* KDJ(9,3,3) */
+      var K = 50, D = 50, J = 50;
+      for (var t2 = Math.max(8, n - 70); t2 < n; t2++) {
+        var hh = -Infinity, ll = Infinity;
+        for (var q = t2 - 8; q <= t2; q++) { if (h[q] > hh) hh = h[q]; if (l[q] < ll) ll = l[q] }
+        var rsv = hh > ll ? (c[t2] - ll) / (hh - ll) * 100 : 50;
+        K = K * 2 / 3 + rsv / 3; D = D * 2 / 3 + K / 3; J = 3 * K - 2 * D;
+      }
+      if (J < 0) add('KDJ J', J.toFixed(0) + ' 超卖', 8);
+      else if (J > 100) add('KDJ J', J.toFixed(0) + ' 超买', -8);
+      else if (K > D && J < 90) add('KDJ J', J.toFixed(0) + ' 金叉向上', 4);
+      else if (K < D && J > 10) add('KDJ J', J.toFixed(0) + ' 死叉向下', -4);
+      else add('KDJ J', J.toFixed(0) + ' 中性', 0);
+      /* DMI 趋势强度（±DI 与 DX） */
+      var pdm = 0, ndm = 0, trAll = 0;
+      for (var t3 = n - 14; t3 < n; t3++) {
+        var up = h[t3] - h[t3 - 1], dn = l[t3 - 1] - l[t3], pc3 = c[t3 - 1];
+        trAll += Math.max(h[t3] - l[t3], Math.abs(h[t3] - pc3), Math.abs(l[t3] - pc3));
+        pdm += (up > dn && up > 0) ? up : 0;
+        ndm += (dn > up && dn > 0) ? dn : 0;
+      }
+      var pdi = trAll > 0 ? pdm / trAll * 100 : 0, ndi = trAll > 0 ? ndm / trAll * 100 : 0;
+      var dx = (pdi + ndi) > 0 ? Math.abs(pdi - ndi) / (pdi + ndi) * 100 : 0;
+      if (dx > 25) add('DMI 趋势', '强(' + dx.toFixed(0) + ') ' + (pdi > ndi ? '+DI占优' : '-DI占优'), pdi > ndi ? 8 : -8);
+      else add('DMI 趋势', '弱(' + dx.toFixed(0) + ') 震荡', 0);
+      /* BIAS20 乖离 */
+      var ma20 = 0; for (var t4 = n - 20; t4 < n; t4++) ma20 += c[t4]; ma20 /= 20;
+      var bias = ma20 > 0 ? (c[i] - ma20) / ma20 * 100 : 0;
+      if (bias > 12) add('BIAS20', '+' + bias.toFixed(1) + '% 偏离过大', -6);
+      else if (bias < -12) add('BIAS20', bias.toFixed(1) + '% 超跌', 6);
+      else add('BIAS20', bias.toFixed(1) + '%', 0);
+      /* 动量 20/60 日 */
+      var r20 = n > 21 ? (c[i] / c[n - 21] - 1) * 100 : 0;
+      var r60 = n > 61 ? (c[i] / c[n - 61] - 1) * 100 : null;
+      if (r60 != null && r20 > 5 && r60 > 0) add('动量', '20日+' + r20.toFixed(1) + '% / 60日+' + r60.toFixed(1) + '%', 6);
+      else if (r60 != null && r20 < -5 && r60 < 0) add('动量', '20日' + r20.toFixed(1) + '% / 60日' + r60.toFixed(1) + '%', -6);
+      else add('动量', '20日' + r20.toFixed(1) + '%', 0);
+      /* 量能配合 */
+      var v5 = 0, v20 = 0;
+      for (var t5 = n - 5; t5 < n; t5++) v5 += v[t5];
+      for (var t6 = n - 20; t6 < n; t6++) v20 += v[t6];
+      var vr = v20 > 0 ? (v5 / 5) / (v20 / 20) : null;
+      if (vr != null) {
+        if (vr > 1.4 && c[i] >= c[i - 1]) add('量能', vr.toFixed(1) + '倍 放量涨', 5);
+        else if (vr > 1.4 && c[i] < c[i - 1]) add('量能', vr.toFixed(1) + '倍 放量跌', -5);
+        else if (vr < 0.7) add('量能', vr.toFixed(1) + '倍 缩量', 0);
+        else add('量能', vr.toFixed(1) + '倍', 0);
+      }
+      /* 布林带宽（变盘信号） */
+      var sd = 0; for (var t7 = n - 20; t7 < n; t7++) sd += Math.pow(c[t7] - ma20, 2); sd = Math.sqrt(sd / 20);
+      out.bw = ma20 > 0 ? sd * 4 / ma20 * 100 : null;
+      if (out.bw != null && out.bw < 5) add('布林带宽', out.bw.toFixed(1) + '% 收口待变盘', 0);
+      out.score = Math.max(-50, Math.min(50, sum));
+      return out;
+    }
+    /* 新闻情绪：用真实快讯标题匹配标的/行业关键词 + 多空词 */
+    var NEWS_POS = ['利好', '增持', '回购', '中标', '超预期', '预增', '涨价', '提价', '获批', '突破', '创新高', '净流入', '签约', '扩产', '订单', '降准', '降息', '减税', '扶持', '涨停', '大涨', '上调', '回暖', '复苏'];
+    var NEWS_NEG = ['利空', '减持', '亏损', '预亏', '下调', '处罚', '立案', '调查', '退市', '暴跌', '大跌', '违约', '风险', '净流出', '下滑', '减产', '召回', '诉讼', '加息', '收紧', '监管', '警告', '跌停', '爆雷', '停牌'];
+    var SECTOR_KW = {
+      '白酒': ['白酒', '茅台', '酒企', '批价'], '稀土': ['稀土', '镨钕', '配额'], '生猪': ['生猪', '猪价', '养殖', '出栏'],
+      '银行': ['银行', '息差', '信贷'], '券商': ['券商', '成交额', '两融'], '光伏': ['光伏', '硅料', '组件', '装机'],
+      '煤炭': ['煤炭', '动力煤', '焦煤'], '半导体设备': ['半导体', '晶圆', '芯片', '光刻'], 'AI软件': ['AI', '大模型', '算力', '智能体'],
+      'AI光模块': ['光模块', '光通信', '800G', 'CPO'], 'CXO': ['CXO', '医药外包', '创新药'], '黄金': ['黄金', '金价', '美联储', '降息'],
+      '白银': ['白银', '银价', '贵金属'], '铜金资源': ['铜价', '铜', '金价'], '电网设备': ['电网', '特高压', '招标'],
+      '工程机械': ['工程机械', '挖机', '基建'], '创新药': ['创新药', '医保', '临床'], '整车': ['汽车', '整车', '新能源车'],
+      '动力电池': ['电池', '储能', '锂'], '家电': ['家电', '空调', '以旧换新'], '自选': []
+    };
+    async function newsSentimentFor(it) {
+      var news = [];
+      try { news = await fetchNewsCached() } catch (e) { }
+      var res = { score: 0, n: 0, hits: [], total: news.length };
+      if (!news || !news.length) return res;
+      var nameKey = String(it.name || '').replace(/ETF|LOF|\(.*?\)|（.*?）|国际金价|国际现货/g, '').trim();
+      var keys = [], seen = {};
+      function addKey(k, w) { if (!k || seen[k]) return; seen[k] = 1; keys.push({ w: w, k: k }) }
+      if (nameKey && nameKey.length >= 2) addKey(nameKey, 1);
+      /* 名称里出现行业词（如“招商中证白酒”“半导体ETF”）→ 带上该行业关键词 */
+      Object.keys(SECTOR_KW).forEach(function (sec) {
+        if (!SECTOR_KW[sec].length) return;
+        var hitName = SECTOR_KW[sec].some(function (k) { return nameKey.indexOf(k) >= 0 });
+        if (hitName) SECTOR_KW[sec].forEach(function (k) { addKey(k, 0.6) });
+      });
+      (SECTOR_KW[it.sector] || []).forEach(function (k) { addKey(k, 0.6) });
+      /* 币圈别名词表 */
+      if (it.type === 'coin') {
+        var CYKW = { PAXG: ['黄金', '金价', '美联储'], XAUT: ['黄金', '金价'], BTC: ['比特币', 'BTC', '加密'], ETH: ['以太坊', 'ETH', '加密'], SOL: ['SOL', '公链', '加密'] };
+        (CYKW[it.code] || ['加密', '数字货币']).forEach(function (k) { addKey(k, 0.6) });
+      }
+      res.total = news.length;
+      if (!keys.length) return res;
+      var sum = 0;
+      news.forEach(function (x) {
+        var t = String(x.t || '');
+        if (!t) return;
+        var kw = null;
+        for (var i = 0; i < keys.length; i++) { if (t.indexOf(keys[i].k) >= 0) { kw = keys[i]; break } }
+        if (!kw) return;
+        var pos = 0, neg = 0;
+        NEWS_POS.forEach(function (w) { if (t.indexOf(w) >= 0) pos++ });
+        NEWS_NEG.forEach(function (w) { if (t.indexOf(w) >= 0) neg++ });
+        var pol = Math.max(-2, Math.min(2, pos - neg));
+        if (!pol) return;
+        var pts = kw.w * pol * 14 * (x.imp ? 1.4 : 1);
+        sum += pts; res.n++;
+        if (res.hits.length < 3) res.hits.push({ t: t.slice(0, 60), s: pol > 0 ? 1 : -1 });
+      });
+      res.score = Math.max(-100, Math.min(100, Math.round(sum)));
+      if (!res.n) res.score = null; /* 没有任何命中 → 新闻因子不参与加权，避免用 0 分拉平综合分 */
+      return res;
+    }
+    function fcProbOf(comp) {
+      var c = Math.max(-100, Math.min(100, comp || 0));
+      var pn = Math.max(8, Math.min(70, 60 - Math.abs(c) * 0.7));
+      var spread = 100 - pn;
+      var po = spread * (0.5 + c / 200), pd = spread - po;
+      var tot = po + pn + pd;
+      return { po: Math.round(po / tot * 100), pn: Math.round(pn / tot * 100), pd: Math.round(pd / tot * 100) };
+    }
+    async function ensureFcModel(it, q) {
       var period = fcPeriod;
-      var key = itemKey(it) + ':' + period, c = fcCache[key];
-      if (c && Date.now() - c.ts < 300000) return c.sig;
+      var key = itemKey(it) + ':' + period, cached = fcCache[key];
+      if (cached && Date.now() - cached.ts < 300000 && cached.model) return cached.model;
       var k = await klinesFor(it, period);
       var flow = null;
-      if (period === 'day' && it.type === 'stock' && /^(sh|sz)\d{6}$/.test(it.code) && !/^sh000|^sz39/.test(it.code)) {
+      if (period === 'day' && it.type === 'stock' && /^(sh|sz)\d{4,6}$/.test(it.code) && !/^sh000|^sz39/.test(it.code)) {
         try { var f = await fetchFlow(toSecid(it.code)); flow = { main: f.main, huge: f.huge, amtW: q ? q.amountW : null, turnover: q ? q.turnover : null } } catch (e) { }
       }
-      var sig = analyze(k, null, flow);
-      fcCache[key] = { sig: sig, flow: flow, ts: Date.now() };
-      return sig;
+      var sig = analyze(k, q && q.price > 0 ? q.price : null, flow);
+      var extra = fcExtra(k);
+      var news = await newsSentimentFor(it);
+      /* 四因子归一化到 -100~100 */
+      var parts = {
+        fcTech: sig ? sig.score : null,
+        fcExtra: extra.items.length ? Math.max(-100, Math.min(100, extra.score * 2)) : null,
+        fcFlow: null,
+        fcNews: (news && news.score != null && news.n) ? news.score : null
+      };
+      if (flow && flow.main != null && flow.amtW > 0) parts.fcFlow = Math.max(-100, Math.min(100, (flow.main / (flow.amtW * 10000)) * 1500));
+      var use = FC_FACTORS.filter(function (f) { return parts[f] != null && !isNaN(parts[f]) });
+      var tw = 0, acc = 0;
+      use.forEach(function (f) { tw += fcW[f]; acc += parts[f] * fcW[f] });
+      var comp = use.length && tw > 0 ? Math.round(acc / tw) : 0;
+      var prob = fcProbOf(comp);
+      var probSig = ruleProb(sig, q ? q.pct : null);
+      prob.signals = probSig.signals;
+      var model = { sig: sig, k: k, flow: flow, extra: extra, news: news, parts: parts, use: use, comp: comp, prob: prob, ts: Date.now() };
+      fcCache[key] = { sig: sig, flow: flow, ts: Date.now(), model: model };
+      return model;
     }
     function fmtZone(a) { return fmtN(a[0]) + ' ~ ' + fmtN(a[1]) }
+    /* 推演建议标签：短线「买入/卖出/观望」+ 长线「长期持有/减持/观望」，由四因子综合分驱动 */
+    var FC_ADV_TEXT = {
+      s: { buy: '🟢 短线买入', sell: '🔴 短线卖出', wait: '⚪ 短线观望' },
+      l: { hold: '🔵 长期持有', cut: '🟠 长期减持', wait: '⚪ 长期观望' }
+    };
+    var FC_ADV_CLS = { s: { buy: 'adv-buy', sell: 'adv-sell', wait: 'adv-wait' }, l: { hold: 'adv-hold', cut: 'adv-cut', wait: 'adv-wait' } };
+    function fcAdvice(model) {
+      if (!model || !model.sig) return null;
+      var sig = model.sig, comp = model.comp, rsi = sig.rsi;
+      var po = model.prob ? model.prob.po : null, pd = model.prob ? model.prob.pd : null;
+      var upTrend = sig.ma20 != null && sig.ma60 != null && sig.price > sig.ma20 && sig.ma20 > sig.ma60;
+      var dnTrend = sig.ma20 != null && sig.ma60 != null && sig.price < sig.ma20 && sig.ma20 < sig.ma60;
+      var overBought = rsi != null && !isNaN(rsi) && rsi > 72;
+      var overSold = rsi != null && !isNaN(rsi) && rsi < 28;
+      var short = 'wait', sw = '综合分 ' + comp + '，多空不明确，先观望';
+      if (comp >= 28 && po >= 50 && !overBought) { short = 'buy'; sw = '综合分 ' + comp + '、偏多概率 ' + po + '%' }
+      else if (comp >= 18 && upTrend && !overBought) { short = 'buy'; sw = '综合分 ' + comp + '＋趋势多头共振' }
+      else if (overSold && comp >= 0) { short = 'buy'; sw = 'RSI ' + rsi.toFixed(0) + ' 超卖，博反弹（轻仓）' }
+      else if (comp <= -28 && pd >= 50) { short = 'sell'; sw = '综合分 ' + comp + '、偏空概率 ' + pd + '%' }
+      else if (comp <= -18 && dnTrend) { short = 'sell'; sw = '综合分 ' + comp + '＋趋势空头共振' }
+      else if (overBought && comp <= 0) { short = 'sell'; sw = 'RSI ' + rsi.toFixed(0) + ' 超买，短线过热' }
+      var long = 'wait', lw = '均线纠缠，长期方向未定';
+      if (upTrend && !overBought) { long = 'hold'; lw = '价>MA20>MA60，中期趋势向上' }
+      else if (upTrend && overBought) { long = 'hold'; lw = '趋势向上但 RSI 超买，可持有别追高' }
+      else if (dnTrend && comp < -10) { long = 'cut'; lw = '价<MA20<MA60 且综合分走弱' }
+      else if (dnTrend) { long = 'wait'; lw = '趋势向下但超跌，长期先观察' }
+      return { s: short, sw: sw, l: long, lw: lw };
+    }
+    function fcAdvHtml(adv) {
+      if (!adv) return '<span class="adv-tag adv-wait">数据不足，暂不给出建议</span>';
+      return '<span class="adv-tag ' + FC_ADV_CLS.s[adv.s] + '">' + FC_ADV_TEXT.s[adv.s] + '</span>'
+        + '<span class="adv-tag ' + FC_ADV_CLS.l[adv.l] + '">' + FC_ADV_TEXT.l[adv.l] + '</span>'
+        + '<span class="adv-why">' + esc(adv.sw + '；' + adv.lw) + '</span>';
+    }
     function fcCardHtml(it) {
       var key = itemKey(it);
+      var pTxt = fcPeriod === 'day' ? '当日' : fcPeriod === 'week' ? '7日' : fcPeriod === 'month' ? '30日' : '365日';
       return '<div class="fc-card" data-key="' + esc(key) + '">'
         + '<div class="fc-top"><div style="min-width:0"><div class="fc-name">' + esc(it.name) + '</div><div class="fc-sector">' + esc(it.sector) + ' · ' + esc(it.code) + '</div></div>'
         + '<div class="fc-price"><div class="p" data-f="price">--</div><div class="row-pct flat" data-f="pct">--</div></div></div>'
         + '<div class="fc-prob"><div class="po" data-f="po-w" style="width:20%"></div><div class="pn" data-f="pn-w" style="width:60%"></div><div class="pd" data-f="pd-w" style="width:20%"></div></div>'
         + '<div class="fc-legend"><span>🔴 偏多 <b data-f="po">20%</b></span><span>⚪ 中性 <b data-f="pn">60%</b></span><span>🟢 偏空 <b data-f="pd">20%</b></span><span class="fc-score flat" data-f="score">待算</span></div>'
+        + '<div class="fc-adv" data-f="adv"><span class="adv-tag adv-wait">数据计算中…</span></div>'
+        + '<div class="fc-model" data-f="model"></div>'
         + '<div class="fc-zones">'
-        + '<div class="fc-zone"><div class="k">🟢 偏空区间·' + (fcPeriod === 'day' ? '当日' : fcPeriod === 'week' ? '7日' : fcPeriod === 'month' ? '30日' : '365日') + '</div><div class="v dn" data-f="bear">--</div></div>'
-        + '<div class="fc-zone"><div class="k">⚪ 中性区间·' + (fcPeriod === 'day' ? '当日' : fcPeriod === 'week' ? '7日' : fcPeriod === 'month' ? '30日' : '365日') + '</div><div class="v" data-f="neutral">--</div></div>'
-        + '<div class="fc-zone"><div class="k">🔴 偏多区间·' + (fcPeriod === 'day' ? '当日' : fcPeriod === 'week' ? '7日' : fcPeriod === 'month' ? '30日' : '365日') + '</div><div class="v up" data-f="bull">--</div></div>'
+        + '<div class="fc-zone"><div class="k">🟢 偏空区间·' + pTxt + '</div><div class="v dn" data-f="bear">--</div></div>'
+        + '<div class="fc-zone"><div class="k">⚪ 中性区间·' + pTxt + '</div><div class="v" data-f="neutral">--</div></div>'
+        + '<div class="fc-zone"><div class="k">🔴 偏多区间·' + pTxt + '</div><div class="v up" data-f="bull">--</div></div>'
         + '</div>'
         + '<div class="fc-sig" data-f="signals"></div>'
+        + '<div class="fc-news" data-f="news"></div>'
         + '<div class="fc-meta"><div class="fc-watch">🎯 跟踪：' + esc(it.watch) + '<br>估值锚：' + (it.anchor ? fmtN(it.anchor.bear) + ' / ' + fmtN(it.anchor.base) + ' / ' + fmtN(it.anchor.bull) : '无预设锚点，按近期波动推算') + '</div></div>'
         + '</div>';
     }
-    function fillFcCard(it, q, sig) {
+    function fillFcCard(it, q, model) {
       var box = document.querySelector('#fc-rows .fc-card[data-key="' + itemKey(it) + '"]');
       if (!box) return;
-      var score = sig ? sig.score : null;
+      var sig = model ? model.sig : null;
       var pct = q ? q.pct : null;
-      var prob = ruleProb(sig, pct);
+      var prob = model ? model.prob : fcProbOf(0);
+      if (!model) { prob = { po: 20, pn: 60, pd: 20, signals: { bull: [], bear: [], neu: [] } } }
       var price = q && q.price > 0 ? q.price : (sig ? sig.price : null);
       if (price) {
         box.querySelector('[data-f="price"]').textContent = fmtN(price);
@@ -5842,24 +6156,61 @@
       box.querySelector('[data-f="pn"]').textContent = prob.pn + '%';
       box.querySelector('[data-f="pd"]').textContent = prob.pd + '%';
       var sc = box.querySelector('[data-f="score"]');
-      if (sig) {
-        sc.textContent = 'SSR ' + score;
-        sc.className = 'fc-score ' + (score >= 30 ? 'up' : score <= -30 ? 'dn' : 'flat');
-      } else { sc.textContent = 'SSR 待算'; sc.className = 'fc-score flat' }
+      if (model) {
+        var comp = model.comp;
+        sc.textContent = '综合 ' + (comp > 0 ? '+' : '') + comp + ' · SSR ' + sig.score;
+        sc.className = 'fc-score ' + (comp >= 20 ? 'up' : comp <= -20 ? 'dn' : 'flat');
+      } else { sc.textContent = '计算中'; sc.className = 'fc-score flat' }
+      /* 四因子权重分解 */
+      var mBox = box.querySelector('[data-f="model"]');
+      if (mBox) {
+        if (!model) mBox.innerHTML = '';
+        else {
+          var actW = 0;
+          FC_FACTORS.forEach(function (f) { var v = model.parts[f]; if (v != null && !isNaN(v)) actW += fcW[f]; });
+          var rows = FC_FACTORS.map(function (f) {
+            var v = model.parts[f];
+            var w = fcW[f];
+            if (v == null || isNaN(v)) return '<span class="fc-tag flat">' + FC_FACTOR_LABEL[f] + ' 无数据 · 已剔除</span>';
+            var eff = actW ? Math.round(w / actW * 100) : 0;
+            var col = v >= 15 ? 'up' : v <= -15 ? 'dn' : 'flat';
+            return '<span class="fc-tag ' + col + '">' + FC_FACTOR_LABEL[f] + ' ' + eff + '% · ' + (v > 0 ? '+' : '') + Math.round(v) + '</span>';
+          }).join('');
+          mBox.innerHTML = '<div class="row-sub" style="margin:6px 2px 2px">四因子模型（括号内为本轮实际权重，随复盘命中自进化）</div><div class="fc-tags">' + rows + '</div>';
+        }
+      }
       var sgBox = box.querySelector('[data-f="signals"]');
       if (sgBox) {
         var sg = prob.signals || { bull: [], bear: [], neu: [] };
         var tags = sg.bull.map(function (t) { return '<span class="fc-tag up">多·' + esc(t) + '</span>' })
           .concat(sg.bear.map(function (t) { return '<span class="fc-tag dn">空·' + esc(t) + '</span>' }))
           .concat(sg.neu.map(function (t) { return '<span class="fc-tag flat">' + esc(t) + '</span>' }));
-        sgBox.innerHTML = tags.length ? '<div class="row-sub" style="margin:4px 2px 2px">触发规则信号</div><div class="fc-tags">' + tags.join('') + '</div>' : '<div class="row-sub" style="margin:4px 2px">信号待计算</div>';
+        if (model && model.extra && model.extra.items.length) {
+          tags = tags.concat(model.extra.items.map(function (it2) {
+            return '<span class="fc-tag ' + (it2.s > 0 ? 'up' : it2.s < 0 ? 'dn' : 'flat') + '">' + esc(it2.k + ' ' + it2.v) + '</span>';
+          }));
+        }
+        sgBox.innerHTML = tags.length ? '<div class="row-sub" style="margin:8px 2px 2px">触发规则信号（技术 + 扩展指标）</div><div class="fc-tags">' + tags.join('') + '</div>' : '<div class="row-sub" style="margin:4px 2px">信号待计算</div>';
       }
-      var z = price ? fcZones(q.pre || price, sig, it.anchor) : null;
+      /* 新闻命中 */
+      var nBox = box.querySelector('[data-f="news"]');
+      if (nBox) {
+        if (!model) nBox.innerHTML = '';
+        else if (!model.news || !model.news.n) nBox.innerHTML = '<div class="row-sub" style="margin:6px 2px">📰 相关快讯：近 ' + (model.news ? model.news.total : 0) + ' 条快讯中未命中本标的/行业关键词，新闻因子本轮不参与加权（不记为中性）</div>';
+        else nBox.innerHTML = '<div class="row-sub" style="margin:6px 2px">📰 命中 ' + model.news.n + ' 条相关快讯（情绪 ' + (model.news.score > 0 ? '+' : '') + model.news.score + '）</div>'
+          + model.news.hits.map(function (h) {
+            return '<div class="row-sub" style="margin:2px 2px;line-height:1.5"><span class="fc-tag ' + (h.s > 0 ? 'up' : 'dn') + '">' + (h.s > 0 ? '利好' : '利空') + '</span> ' + esc(h.t) + '</div>';
+          }).join('');
+      }
+      var adv = fcAdvice(model);
+      var advBox = box.querySelector('[data-f="adv"]');
+      if (advBox) advBox.innerHTML = fcAdvHtml(adv);
+      var z = price ? fcZones(q.pre || price, sig, it.anchor, model && model.extra && model.extra.atrPct ? model.extra.atrPct / 100 * 0.9 : null) : null;
       if (price) {
         box.querySelector('[data-f="bear"]').textContent = fmtZone(z.bear);
         box.querySelector('[data-f="neutral"]').textContent = fmtZone(z.neutral);
         box.querySelector('[data-f="bull"]').textContent = fmtZone(z.bull);
-        saveFcSnapshot(it, q, sig, prob, z);
+        saveFcSnapshot(it, q, sig, prob, z, adv, model);
       }
     }
     var fcBusy = false, fcLast = 0;
@@ -5907,8 +6258,8 @@
         items.forEach(function (it) {
           var q = fcQuoteOf(quotes, it);
           var c = fcCache[itemKey(it) + ':' + fcPeriod];
-          fillFcCard(it, q, c ? c.sig : null);
-          ensureFcSig(it, q).then(function (sig) { fillFcCard(it, q, sig) }).catch(function () { });
+          fillFcCard(it, q, c && c.model ? c.model : null);
+          ensureFcModel(it, q).then(function (m) { fillFcCard(it, q, m) }).catch(function (e) { console.warn('[fc] 模型计算失败', it.code, e && e.message) });
         });
         var d = new Date();
         var pName = { day: '日线', week: '周线', month: '月线', year: '年线' }[fcPeriod] || '日线';
@@ -6051,7 +6402,7 @@
     }
 
     /* ================= 网络自检 ================= */
-    var APP_VERSION = 'v5.3 (2026-12-23)';
+    var APP_VERSION = 'v5.5 (2026-12-23)';
     var diagResults = [];
     var diagSummary = '';
     var DIAGS = [
@@ -6728,6 +7079,8 @@
     }
     /* ================= 复盘回测闭环（Dexie/IndexedDB 本地库，失败回退 localStorage） ================= */
     var radarDB = null, dbReady = initRadarDB();
+    /* 启动即加载四因子模型权重（复盘命中会持续改写） */
+    dbReady.then(function () { loadFcWeights(); });
     function initRadarDB() {
       return new Promise(function (res) {
         if (typeof Dexie === 'undefined') { radarDB = null; res(); return }
@@ -6850,7 +7203,7 @@
       if (dom === 'bear') return pct < 0;
       return Math.abs(pct) <= 2;
     }
-    function saveFcSnapshot(it, q, sig, prob, zones) {
+    function saveFcSnapshot(it, q, sig, prob, zones, adv, model) {
       if (!q || !(q.price > 0)) return;
       var today = ts2date(Date.now());
       /* price = 推演时刻基准价（一般是收盘后 = 收盘价），prevClose = 昨收（用于次日回填算真实涨跌） */
@@ -6860,7 +7213,11 @@
         locks: sig && sig.locks ? { trend: !!sig.locks.trend, active: !!sig.locks.active, money: !!sig.locks.money } : null,
         po: prob.po, pn: prob.pn, pd: prob.pd, dom: domScenario(prob),
         bear: zones.bear, neutral: zones.neutral, bull: zones.bull,
-        ts: Date.now(), status: 'pending', actualPrice: null, actualPct: null, hitDir: null, hitZone: null
+        ts: Date.now(), status: 'pending', actualPrice: null, actualPct: null, hitDir: null, hitZone: null,
+        adv: adv ? { s: adv.s, l: adv.l } : null,
+        comp: model ? model.comp : null,
+        parts: model ? { fcTech: model.parts.fcTech, fcExtra: model.parts.fcExtra, fcFlow: model.parts.fcFlow, fcNews: model.parts.fcNews } : null,
+        newsTop: model && model.news && model.news.hits && model.news.hits.length ? model.news.hits[0].t : null
       };
       snapUpsert(snap);
     }
@@ -6936,6 +7293,10 @@
                 var on = LOCK_FACTORS.filter(function (f) { return s.locks[f] });
                 if (on.length) { try { await bumpLockWeights(on, s.hitDir === true) } catch (_) { } }
               }
+              /* 四因子模型权重自进化：只对带 parts 的新快照生效，历史老数据不参与 */
+              if (wasPending && s.hitDir != null && s.parts && s.comp != null) {
+                try { await bumpFcWeights(s.parts, s.comp, s.hitDir === true) } catch (_) { }
+              }
             } else { s._fail = true; }
           } catch (e) { s._fail = true; console.warn('[reviewBackfill] error', s.type, s.code, e && e.message); }
         })();
@@ -6955,9 +7316,16 @@
       var done = arr.filter(function (x) { return x.status === 'done' });
       var dirHit = done.filter(function (x) { return x.hitDir === true }).length;
       var zoneHit = done.filter(function (x) { return x.hitZone === true }).length;
+      /* 建议标签回测：验证「短线买入/卖出」标签本身靠不靠谱 */
+      var buySet = done.filter(function (x) { return x.adv && x.adv.s === 'buy' });
+      var buyHit = buySet.filter(function (x) { return x.hitDir === true }).length;
+      var sellSet = done.filter(function (x) { return x.adv && x.adv.s === 'sell' });
+      var sellHit = sellSet.filter(function (x) { return x.hitDir === false }).length;
       return {
         total: arr.length, done: done.length, dirHit: dirHit, zoneHit: zoneHit,
-        dirRate: done.length ? dirHit / done.length * 100 : null, zoneRate: done.length ? zoneHit / done.length * 100 : null
+        dirRate: done.length ? dirHit / done.length * 100 : null, zoneRate: done.length ? zoneHit / done.length * 100 : null,
+        buyN: buySet.length, buyHit: buyHit, buyRate: buySet.length ? buyHit / buySet.length * 100 : null,
+        sellN: sellSet.length, sellHit: sellHit, sellRate: sellSet.length ? sellHit / sellSet.length * 100 : null
       };
     }
     var rvState = { page: 0, size: 10, collapsed: false, byAll: false };
@@ -6970,6 +7338,8 @@
         + cellHtml('已回填', st.done + ' 条')
         + cellHtml('方向命中率', st.dirHit + '/' + st.done + ' · ' + (st.dirRate == null ? '--' : st.dirRate.toFixed(1) + '%'))
         + cellHtml('区间命中率', st.zoneHit + '/' + st.done + ' · ' + (st.zoneRate == null ? '--' : st.zoneRate.toFixed(1) + '%'))
+        + cellHtml('建议买入命中', st.buyHit + '/' + st.buyN + ' · ' + (st.buyRate == null ? '--' : st.buyRate.toFixed(1) + '%'))
+        + cellHtml('建议卖出命中', st.sellHit + '/' + st.sellN + ' · ' + (st.sellRate == null ? '--' : st.sellRate.toFixed(1) + '%'))
         + '</div>';
       var by = {};
       arr.forEach(function (x) { var k = (x.type || '') + '|' + x.code; var b = by[k] = by[k] || { key: k, code: x.code, name: x.name, n: 0, done: 0, dir: 0, zone: 0 }; b.name = x.name; b.n++; if (x.status === 'done') { b.done++; if (x.hitDir === true) b.dir++; if (x.hitZone === true) b.zone++ } });
@@ -7017,6 +7387,11 @@
           ? (s.hitDir ? '<span class="rv-badge good">✓ 方向</span>' : '<span class="rv-badge bad">✗ 方向</span>')
             + (s.hitZone ? ' <span class="rv-badge good">✓ 区间</span>' : (s.hitZone === false ? ' <span class="rv-badge bad">✗ 区间</span>' : ''))
           : '<span class="rv-badge draft">⏳ 待回填</span>';
+        hitBadge = advTag + advLongTag + hitBadge;
+        var advTag = s.adv && s.adv.s
+          ? ' <span class="rv-badge ' + (s.adv.s === 'buy' ? 'good' : s.adv.s === 'sell' ? 'bad' : 'draft') + '">' + (s.adv.s === 'buy' ? '建议买入' : s.adv.s === 'sell' ? '建议卖出' : '建议观望') + '</span>' : '';
+        var advLongTag = s.adv && s.adv.l
+          ? ' <span class="rv-badge ' + (s.adv.l === 'hold' ? 'good' : s.adv.l === 'cut' ? 'bad' : 'draft') + '">' + (s.adv.l === 'hold' ? '长持' : s.adv.l === 'cut' ? '长线减持' : '长观望') + '</span>' : '';
         var actualLine = isDone && s.actualPrice != null
           ? '<div class="rv-sub">' + fmtN(s.price) + ' → <b class="' + (s.actualPct >= 0 ? 'up' : 'dn') + '">' + fmtN(s.actualPrice) + '</b> <span class="flat">(' + fmtPct(s.actualPct) + ')</span></div>'
           : '<div class="rv-sub">' + fmtN(s.price) + ' <span class="flat">（推演价）</span></div>';
@@ -7076,6 +7451,7 @@
       var arr = await snapAll();
       paintReview(arr);
       try { await paintWeights() } catch (_) { }
+      try { await paintFcWeights() } catch (_) { }
     }
     async function paintWeights() {
       var el = $('rv-weights'); if (!el) return;
@@ -7086,6 +7462,17 @@
           var rate = tot ? Math.round(w.hit[f] / tot * 100) : null;
           return cellHtml(LOCK_FACTOR_LABEL[f], '权重 ' + w[f].toFixed(2) + ' · 命中 ' + (w.hit[f] || 0) + '/' + (w.miss[f] || 0) + (rate == null ? '' : ' · ' + rate + '%'));
         }).join('') + '</div>';
+    }
+    async function paintFcWeights() {
+      var el = $('rv-fcw'); if (!el) return;
+      var w = await getFcWeights();
+      el.innerHTML = '<div class="sec-title">推演四因子模型权重（复盘命中自进化）</div><div class="d-grid">'
+        + FC_FACTORS.map(function (f) {
+          var tot = (w.hit[f] || 0) + (w.miss[f] || 0);
+          var rate = tot ? Math.round((w.hit[f] || 0) / tot * 100) : null;
+          return cellHtml(FC_FACTOR_LABEL[f], '权重 ' + Math.round(w[f] * 100) + '% · 命中 ' + (w.hit[f] || 0) + '/' + (w.miss[f] || 0) + (rate == null ? '' : ' · ' + rate + '%'));
+        }).join('')
+        + '</div><div class="row-sub" style="margin-top:6px">机制：每次回填判定方向命中/落空后，与预测同向的因子权重上调、反向的下调，再加权归一化；样本越多，越偏向历史上真正predictive的因子。</div>';
     }
     var rvBusy = false;
     async function refreshReview() {
