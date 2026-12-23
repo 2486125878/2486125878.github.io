@@ -6023,7 +6023,7 @@
     }
 
     /* ================= 网络自检 ================= */
-    var APP_VERSION = 'v5.1 (2026-12-01)';
+    var APP_VERSION = 'v5.2 (2026-12-23)';
     var diagResults = [];
     var diagSummary = '';
     var DIAGS = [
@@ -6760,11 +6760,12 @@
         var old = map[k];
         if (!old) { map[k] = x }
         else {
-          /* 两者都 pending 或 Gitee 是 done（带 prevClose/回填结果更完整）→ Gitee 覆盖；
-             但本地是 pending + 本地 ts 更近 → 保留本地（刚生成的推演还没来得及上传） */
-          if ((old.status === 'done' && x.status === 'done') || x.ts > old.ts) map[k] = x;
-          else if (old.status === 'pending' && x.status === 'pending' && x.ts > old.ts) map[k] = x;
-          else map[k] = old;
+          /* 合并优先级：done（已回填）> pending；同状态才比 ts 新旧。
+             注意：x 是内存里刚回填完的那一份，old 是数据库里的旧副本，两者 ts 相同，
+             旧逻辑在 ts 相等时保留 old → 回填结果被丢掉（页面永远显示待回填/新样本） */
+          if (x.status === 'done' && old.status !== 'done') { map[k] = x; return }
+          if (old.status === 'done' && x.status !== 'done') { map[k] = old; return }
+          map[k] = (x.ts || 0) >= (old.ts || 0) ? x : old;
         }
       });
       var merged = Object.values(map).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0) });
@@ -6833,9 +6834,16 @@
               var idxAt = -1;
               for (var k = 0; k < series.length; k++) { if (series[k].d === s.date) { idxAt = k; break } }
               if (idxAt >= 1) actualPrice = series[idxAt].y;
+              else if (idxAt === 0) actualPrice = series[0].y;
               else {
-                var latestD = series.length ? series[series.length - 1].d : null;
-                if (!latestD || latestD <= s.date) wait = true; /* 当日净值未公布，当晚自动补 */
+                /* 快照日不是净值日（周末/节假日/停牌）→ 取快照日之后最近一个净值日，避免永远待回填 */
+                for (var k2 = 0; k2 < series.length; k2++) {
+                  if (series[k2].d > s.date) { actualPrice = series[k2].y; break }
+                }
+                if (actualPrice == null) {
+                  var latestD = series.length ? series[series.length - 1].d : null;
+                  if (!latestD || latestD <= s.date) wait = true; /* 当日净值未公布，当晚自动补 */
+                }
               }
             } else {
               /* 股票/币：历史日用当日收盘，当日用实时价 */
