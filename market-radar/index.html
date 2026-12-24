@@ -7387,11 +7387,11 @@
           ? (s.hitDir ? '<span class="rv-badge good">✓ 方向</span>' : '<span class="rv-badge bad">✗ 方向</span>')
             + (s.hitZone ? ' <span class="rv-badge good">✓ 区间</span>' : (s.hitZone === false ? ' <span class="rv-badge bad">✗ 区间</span>' : ''))
           : '<span class="rv-badge draft">⏳ 待回填</span>';
-        hitBadge = advTag + advLongTag + hitBadge;
         var advTag = s.adv && s.adv.s
           ? ' <span class="rv-badge ' + (s.adv.s === 'buy' ? 'good' : s.adv.s === 'sell' ? 'bad' : 'draft') + '">' + (s.adv.s === 'buy' ? '建议买入' : s.adv.s === 'sell' ? '建议卖出' : '建议观望') + '</span>' : '';
         var advLongTag = s.adv && s.adv.l
           ? ' <span class="rv-badge ' + (s.adv.l === 'hold' ? 'good' : s.adv.l === 'cut' ? 'bad' : 'draft') + '">' + (s.adv.l === 'hold' ? '长持' : s.adv.l === 'cut' ? '长线减持' : '长观望') + '</span>' : '';
+        hitBadge = advTag + advLongTag + hitBadge;
         var actualLine = isDone && s.actualPrice != null
           ? '<div class="rv-sub">' + fmtN(s.price) + ' → <b class="' + (s.actualPct >= 0 ? 'up' : 'dn') + '">' + fmtN(s.actualPrice) + '</b> <span class="flat">(' + fmtPct(s.actualPct) + ')</span></div>'
           : '<div class="rv-sub">' + fmtN(s.price) + ' <span class="flat">（推演价）</span></div>';
